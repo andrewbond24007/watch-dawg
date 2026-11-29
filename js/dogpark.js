@@ -207,7 +207,7 @@ function renderRecap(){if(typeof renderTape==="function")renderTape();if(typeof 
  el.hidden=false;
  const p1=v=>(v>0?'+':'−')+Math.abs(v).toFixed(1)+'%';
  // the likeliest reason for the most unusual one, from the news it's mentioned in
- let why='';const am=aiOk()&&(AIX.d.movers||[]).find(m=>m.sym===ySym(big[0].item));
+ let why='';const am=aiOk()&&big.map(i=>(AIX.d.movers||[]).find(m=>m.sym===ySym(i.item))).find(Boolean);
  if(am)why=`<span class="rwhy">✨ ${esc(am.text)}</span>`;else try{const r=pickReason(whyFor(big[0].item).direct);if(r){const t=calm(splitTag(r.text).body.split('\n')[0]);why=`<span class="rwhy">${esc(big[0].label)}: ${esc(t.length>90?t.slice(0,87)+'…':t)}</span>`;}}catch(e){}
  el.innerHTML=`<span class="rl">Unusual moves</span><span class="rcs">${big.map(i=>`<span class="rc">${esc(i.label)} <b class="${i.pct>0?'up':'down'}">${p1(i.pct)}</b><small>${zTxt(i)}</small></span>`).join(' ')}</span><span class="rw">Why ›</span>${why}`;
 }
