@@ -243,7 +243,7 @@ async function loadReactions(){
  const keep={};Object.entries(REACT).forEach(([t,v])=>{if(now/1000-t<20*86400)keep[t]=v;});REACT=keep;store.set('wd.react',REACT);
  if(todo.length)renderNewsTab();
 }
-function aiRelease(e){if(!aiOk())return '';const r=(AIX.d.releases||[]).find(x=>x.title===e.title);return r?aiNote(r.text,'evai'):'';}
+function aiRelease(e){if(!aiOk())return '';const r=(AIX.d.releases||[]).find(x=>x.title===e.title);return r?aiNote(r.text,'evai','ev:'+e.title):'';}
 function resultRows(e){
  if(e.result)return `<div class="evres"><span>Actual <b>${esc(e.result)}</b></span></div>`+aiRelease(e);
  if(e.earn){const x=e.earn;if(x.act==null)return '';const beat=x.est!=null?x.act>x.est?'Beat':x.act<x.est?'Miss':'In line':'';
@@ -366,7 +366,7 @@ function renderNewsTab(){
   const rest=newsMinor?all:all.filter(t=>t.imp>=2.2),shown=rest.slice(0,newsShown),more=rest.length-shown.length;
   const bucket=t=>{const a=now-Date.parse(t.head.time),d=new Date(t.head.time),td=new Date();return a<3600e3?'Last hour':d.toDateString()===td.toDateString()?'Earlier today':d.toDateString()===new Date(now-864e5).toDateString()?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long'});};
   loadAI();const A=AIX.d;
-  let html=newsCat==='all'&&aiOk()&&A.brief?`<div class="card aibrief"><div class="aih"><span class="aib">✨ AI brief</span><small>written ${aiAgo()} from the app’s data</small></div><p class="aihl">${esc(A.brief.headline||'')}</p><ul>${(A.brief.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>${(A.brief.watch||[]).length?`<div class="aiw"><b>Coming up</b><ul>${A.brief.watch.map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div>`:''}<small class="aifoot">Summarised by Google Gemini from the prices, data and headlines in WatchDawg. It can get things wrong; the figures in the app come first.</small></div>`:'';
+  let html=newsCat==='all'&&aiOk()&&A.brief?`<div class="card aibrief"><div class="aih"><span class="aib">✨ AI brief</span><small>written ${aiAgo()} from the app’s data</small></div><p class="aihl">${esc(A.brief.headline||'')}</p><details class="aimore" data-aid="brief"${AIOPEN.has('brief')?' open':''}><summary>What’s moving and what’s next<span class="aich">▾</span></summary><ul>${(A.brief.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>${(A.brief.watch||[]).length?`<div class="aiw"><b>Coming up</b><ul>${A.brief.watch.map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div>`:''}<small class="aifoot">Summarised by Google Gemini from the prices, data and headlines in WatchDawg. It can get things wrong; the figures in the app come first.</small></details></div>`:'';
   html+=top.length?`<div class="day">Top stories${newsCat==='all'?'':' · '+esc(label)}</div><div class="scs">${top.map(storyCard).join('')}</div>`:'';
   let cur='';shown.forEach(t=>{const b=bucket(t);if(b!==cur){html+=(cur?'</div>':'')+`<div class="day">${b}</div><div class="nlist">`;cur=b;}html+=newsRow(t);});
   if(cur)html+='</div>';

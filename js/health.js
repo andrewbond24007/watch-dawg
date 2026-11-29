@@ -136,7 +136,7 @@ function sectionBrief(sec){
  else if(sec.id==='ai'){const r=R[0],a=r.avg||{},st=(r.stocks||[]).filter(x=>x.offHigh!=null).sort((x,y)=>x.offHigh-y.offHigh);
   head=`AI shares are on average ${Math.abs(a.offHigh||0).toFixed(0)}% below their 12-month highs${a.m3!=null?` and ${a.m3<0?'down':'up'} ${Math.abs(a.m3).toFixed(0)}% over 3 months`:''}.`;
   bul.length=0;if(st.length)bul.push(`<li><b>Hardest hit</b> ${st.slice(0,3).map(x=>`${esc(x.name)} ${pc1(x.offHigh,0)}`).join(', ')}</li>`,`<li><b>Holding up best</b> ${st.slice(-3).reverse().map(x=>`${esc(x.name)} ${pc1(x.offHigh,0)}`).join(', ')}</li>`);}
- return `<div class="brief"><div class="bh"><span>${sec.icon} In brief</span><span class="sig ${overallSig(sec)}">${SIG_WORD[overallSig(sec)]}</span></div><p>${esc(head)}</p>${aiNote(sec.id==='ai'?AIX.d?.ai:sec.id==='housing'?AIX.d?.housing:'')}${bul.length?`<ul>${bul.join('')}</ul>`:''}</div>`;
+ return `<div class="brief"><div class="bh"><span>${sec.icon} In brief</span><span class="sig ${overallSig(sec)}">${SIG_WORD[overallSig(sec)]}</span></div><p>${esc(head)}</p>${aiNote(sec.id==='ai'?AIX.d?.ai:sec.id==='housing'?AIX.d?.housing:'','','h:'+sec.id)}${bul.length?`<ul>${bul.join('')}</ul>`:''}</div>`;
 }
 function ddList(st){
  return st.slice().sort((x,y)=>(x.offHigh??0)-(y.offHigh??0)).map(x=>{const off=Math.min(100,Math.abs(x.offHigh??0));const c=off>=30?'var(--down)':off>=12?'#d99a00':'var(--up)';

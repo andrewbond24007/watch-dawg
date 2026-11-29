@@ -83,4 +83,7 @@ async function loadAI(){if(Date.now()-AIX.at<10*60e3)return AIX.d;AIX.at=Date.no
 // a note is shown only while it's under 3 hours old, so it never contradicts newer figures for long
 const aiOk=()=>AIX.d&&Date.now()-Date.parse(AIX.d.updated)<3*3600e3;
 const aiAgo=()=>{if(!AIX.d)return '';const m=Math.round((Date.now()-Date.parse(AIX.d.updated))/60e3);return m<60?m+' min ago':Math.round(m/60)+'h ago';};
-const aiNote=(t,cls='')=>t&&aiOk()?`<p class="ainote ${cls}"><span class="aib">✨ AI</span>${esc(t)}</p>`:'';
+// AI notes fold away: a small "AI summary" line that opens on tap (and stays open across refreshes)
+const AIOPEN=new Set();
+const aiNote=(t,cls='',id=cls||'x')=>t&&aiOk()?`<details class="ainote ${cls}" data-aid="${esc(id)}"${AIOPEN.has(id)?' open':''}><summary><span class="aib">✨ AI summary</span><span class="aich">▾</span></summary><p>${esc(t)}</p></details>`:'';
+document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details[data-aid]')){d.open?AIOPEN.add(d.dataset.aid):AIOPEN.delete(d.dataset.aid);}},true);
