@@ -18,7 +18,7 @@ import { fetchStables } from '../lib/stables.mjs';
 import { fetchCapex } from '../lib/capex.mjs';
 import { fetchVol } from '../lib/vol.mjs';
 import { DEFAULT_KEY as TD_DEFAULT_KEY } from '../netlify/functions/td.mjs';
-import { updateMood, dayMood, londonDay } from '../lib/sentiment.mjs';
+import { updateMood, dayMood, londonDay, calScore } from '../lib/sentiment.mjs';
 // daily % change of the S&P 500 (by New York trading day) and bitcoin (by UTC day), keyed by date
 async function marketMoves() {
   const out = {};
@@ -152,10 +152,12 @@ try {
   if (feed.items?.length) {
     const a = mergeArchive(read('news-archive.json', null), feed.items); write('news-archive.json', a);
     // daily news mood (bullish/bearish, 0-100) for the News tab calendar
-    const mood = updateMood(read('news-mood.json', null), a.items);
+    // FinBERT readings of the headlines (scored by scripts/finbert.py after each pass)
+    const mood = updateMood(read('news-mood.json', null), a.items, Date.now(), read('finbert.json', { s: {} }).s || {});
     if (!FAST) await backfillMood(mood);
     // what markets actually did each day, to set beside the score
     try { const mv = await marketMoves(); for (const [d, m] of Object.entries(mv)) if (mood.days[d]) mood.days[d].mkt = m; } catch (e) { console.warn('market moves:', e.message); }
+    for (const m of Object.values(mood.days)) { if (m.sLex == null) m.sLex = m.s; m.s = calScore(m, mood.cal); } // backfilled days on the same scale
     write('news-mood.json', mood);
     console.log(`news archive: ${a.items.length} stories; mood today ${mood.days[londonDay(new Date().toISOString())]?.s ?? '-'}, ${Object.keys(mood.days).length} days`);
   }
