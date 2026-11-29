@@ -201,13 +201,14 @@ function zOf(i){if(i.pct==null)return 0;const sd=VOL.sd[ySym(i.item)]||(i.item.k
 const zTxt=i=>hasBase(i)?`${zOf(i).toFixed(1)}× normal`:'unusual';
 const isUnusual=i=>zOf(i)>=2&&Math.abs(i.pct)>=.5;
 function renderRecap(){if(typeof renderTape==="function")renderTape();if(typeof renderCompact==="function")renderCompact();
- const el=$('recap');if(!el)return;loadVol();
+ const el=$('recap');if(!el)return;loadVol();loadAI();
  const big=parkItems().filter(isUnusual).sort((a,b)=>zOf(b)-zOf(a)).slice(0,3);
  if(!big.length){el.hidden=true;return;}
  el.hidden=false;
  const p1=v=>(v>0?'+':'−')+Math.abs(v).toFixed(1)+'%';
  // the likeliest reason for the most unusual one, from the news it's mentioned in
- let why='';try{const r=pickReason(whyFor(big[0].item).direct);if(r){const t=calm(splitTag(r.text).body.split('\n')[0]);why=`<span class="rwhy">${esc(big[0].label)}: ${esc(t.length>90?t.slice(0,87)+'…':t)}</span>`;}}catch(e){}
+ let why='';const am=aiOk()&&(AIX.d.movers||[]).find(m=>m.sym===ySym(big[0].item));
+ if(am)why=`<span class="rwhy">✨ ${esc(am.text)}</span>`;else try{const r=pickReason(whyFor(big[0].item).direct);if(r){const t=calm(splitTag(r.text).body.split('\n')[0]);why=`<span class="rwhy">${esc(big[0].label)}: ${esc(t.length>90?t.slice(0,87)+'…':t)}</span>`;}}catch(e){}
  el.innerHTML=`<span class="rl">Unusual moves</span><span class="rcs">${big.map(i=>`<span class="rc">${esc(i.label)} <b class="${i.pct>0?'up':'down'}">${p1(i.pct)}</b><small>${zTxt(i)}</small></span>`).join(' ')}</span><span class="rw">Why ›</span>${why}`;
 }
 let moverFetch=0;
@@ -309,3 +310,5 @@ function enterPark(){
 }
 $('pgEnter').addEventListener('click',enterPark);
 addEventListener('resize',placeGate);
+
+window.addEventListener('wd-ai',()=>renderRecap());

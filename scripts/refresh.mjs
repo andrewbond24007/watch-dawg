@@ -52,7 +52,7 @@ async function aiInputs(V) {
   const now = Date.now();
   const releases = ev.filter((e) => Date.parse(e.date) < now && now - Date.parse(e.date) < 48 * 3600e3 && (e.actual || e.result || e.earn?.act != null)).map((e) => ({ title: e.title, when: ldn(e.date), actual: e.actual || e.result || (e.earn ? `EPS ${e.earn.act}` : ''), forecast: e.forecast || (e.earn?.est != null ? `EPS ${e.earn.est}` : ''), previous: e.previous || '' }));
   const official = Object.fromEntries(Object.entries(acts).filter(([k, v]) => v && typeof v === 'object' && v.p && v.v != null).map(([k, v]) => [k, `${v.v} (${v.p})`]));
-  if (Object.keys(official).length) releases.push({ title: 'Latest official US figures', actual: JSON.stringify(official), forecast: '', previous: '' });
+  if (Object.keys(official).length) rates.latest_us_data = official; // background figures, not new releases
   const upcoming = ev.filter((e) => Date.parse(e.date) > now && Date.parse(e.date) - now < 7 * 864e5 && (e.key || e.earn || /crude/i.test(e.title))).slice(0, 14).map((e) => ({ title: e.title, when: ldn(e.date), forecast: e.forecast || '' }));
   return { now: ldn(now), markets, unusual, headlines, rates, risk, ai, housing, mood, releases, upcoming };
 }

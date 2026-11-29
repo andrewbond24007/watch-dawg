@@ -75,3 +75,12 @@ const saveW=()=>store.set('wd.watchlist',W);
 let tdKey=store.get('wd.tdkey',DEFAULT_TD_KEY)||'';
 let quotes=store.get('wd.quotes',{}), quotesAt=store.get('wd.quotesAt',0), qStatus='';
 let cryptoData={}, lastOk=0, prev={}, range='1D', activeTab='markets';
+
+/* ---------- AI layer: plain-English notes written by Gemini in the scheduled refresh (ai.json) ---------- */
+let AIX={d:null,at:0};
+async function loadAI(){if(Date.now()-AIX.at<10*60e3)return AIX.d;AIX.at=Date.now();
+ try{const j=await fetch('/data/ai.json?t='+Math.floor(Date.now()/3e5)).then(r=>r.ok?r.json():null);if(j&&j.updated){const fresh=!AIX.d||AIX.d.updated!==j.updated;AIX.d=j;if(fresh)window.dispatchEvent(new Event('wd-ai'));}}catch(e){AIX.at=0;}return AIX.d;}
+// a note is shown only while it's under 3 hours old, so it never contradicts newer figures for long
+const aiOk=()=>AIX.d&&Date.now()-Date.parse(AIX.d.updated)<3*3600e3;
+const aiAgo=()=>{if(!AIX.d)return '';const m=Math.round((Date.now()-Date.parse(AIX.d.updated))/60e3);return m<60?m+' min ago':Math.round(m/60)+'h ago';};
+const aiNote=(t,cls='')=>t&&aiOk()?`<p class="ainote ${cls}"><span class="aib">✨ AI</span>${esc(t)}</p>`:'';

@@ -206,7 +206,7 @@ function stbCard(){
   <button class="morebtn" data-rexp="rstb" aria-expanded="${open}">${open?'Show less':'Details · the biggest stablecoins'}<span class="ch">▾</span></button></div>`;
 }
 function renderRates(){
- loadRadar();loadLiq();loadStb();
+ loadAI();loadRadar();loadLiq();loadStb();
  if(activeTab!=='rates')return;const d=RATES.data;
  $('ratesStatus').innerHTML=d?`<span>Updated <b>${timeAgo(d.fetched)}</b></span>${RATES.err?'<span class="bad">Couldn’t refresh; showing the last copy</span>':''}${RATES.busy?'<span>Refreshing…</span>':''}${(d.errors||[]).length?`<span class="bad">${d.errors.length} source${d.errors.length>1?'s':''} not answering</span>`:''}`:'';
  if(!d){$('ratesBox').innerHTML=`<div class="empty" style="margin-top:12px">${RATES.err?'Rates can’t load in this viewer.':'Loading rates…'}</div>`;return;}
@@ -227,7 +227,7 @@ function renderRates(){
  (d.inflation||[]).filter(i=>i.next&&i.id!=='uscore').forEach(i=>ev.push([i.next,`${i.flag} ${i.id==='uscpi'?'US':i.id==='eahicp'?'Euro':'UK'} inflation`,'#rinfl']));
  const mn=d.mortgages.find(m=>m.next);if(mn)ev.push([mn.next,'🇺🇸 Mortgage rates','#rmort']);
  ev.sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
- const brief=`<div class="brief"><div class="bh"><span>🏦 In brief</span><span class="sig ${ups>downs?'red':downs>ups?'green':'amber'}">${ups>downs?'Rising':downs>ups?'Falling':'Holding'}</span></div><p>${esc(head)}</p><ul>${bul}</ul></div>`;
+ const brief=`<div class="brief"><div class="bh"><span>🏦 In brief</span><span class="sig ${ups>downs?'red':downs>ups?'green':'amber'}">${ups>downs?'Rising':downs>ups?'Falling':'Holding'}</span></div><p>${esc(head)}</p>${aiNote(AIX.d?.macro)}<ul>${bul}</ul></div>`;
  const next=`<div class="subh" style="margin-top:4px">Next to change</div><div class="rev">${ev.slice(0,6).map(([t,l,j])=>`<button data-jump="${j}"><small>${esc(l)}</small><b>${new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</b>${cdEl(t)}</button>`).join('')}</div>`;
  // yields
  const yI=d.yields.map(y=>{const lv=RLIVE[y.id],v=lv&&Date.now()-lv.at<15*60e3?lv.price:y.value,ch=v-(y.w1??v);RSER[y.id]=y.series;
@@ -277,3 +277,5 @@ $('ratesBox').addEventListener('click',e=>{
 $('ratesRefresh').addEventListener('click',async e=>{const b=e.currentTarget;b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');buzz();rlAt=0;await loadRates(true);toast('Macro refreshed');});
 
 $('ratesOv').addEventListener('click',e=>{const b=e.target.closest('button[data-rs]');if(!b||b.dataset.rs===rSec)return;rSec=b.dataset.rs;store.set('wd.rsec',rSec);buzz();renderRates();});
+
+window.addEventListener('wd-ai',()=>{if(activeTab==='rates')renderRates();});

@@ -136,7 +136,7 @@ function sectionBrief(sec){
  else if(sec.id==='ai'){const r=R[0],a=r.avg||{},st=(r.stocks||[]).filter(x=>x.offHigh!=null).sort((x,y)=>x.offHigh-y.offHigh);
   head=`AI shares are on average ${Math.abs(a.offHigh||0).toFixed(0)}% below their 12-month highs${a.m3!=null?` and ${a.m3<0?'down':'up'} ${Math.abs(a.m3).toFixed(0)}% over 3 months`:''}.`;
   bul.length=0;if(st.length)bul.push(`<li><b>Hardest hit</b> ${st.slice(0,3).map(x=>`${esc(x.name)} ${pc1(x.offHigh,0)}`).join(', ')}</li>`,`<li><b>Holding up best</b> ${st.slice(-3).reverse().map(x=>`${esc(x.name)} ${pc1(x.offHigh,0)}`).join(', ')}</li>`);}
- return `<div class="brief"><div class="bh"><span>${sec.icon} In brief</span><span class="sig ${overallSig(sec)}">${SIG_WORD[overallSig(sec)]}</span></div><p>${esc(head)}</p>${bul.length?`<ul>${bul.join('')}</ul>`:''}</div>`;
+ return `<div class="brief"><div class="bh"><span>${sec.icon} In brief</span><span class="sig ${overallSig(sec)}">${SIG_WORD[overallSig(sec)]}</span></div><p>${esc(head)}</p>${aiNote(sec.id==='ai'?AIX.d?.ai:sec.id==='housing'?AIX.d?.housing:'')}${bul.length?`<ul>${bul.join('')}</ul>`:''}</div>`;
 }
 function ddList(st){
  return st.slice().sort((x,y)=>(x.offHigh??0)-(y.offHigh??0)).map(x=>{const off=Math.min(100,Math.abs(x.offHigh??0));const c=off>=30?'var(--down)':off>=12?'#d99a00':'var(--up)';
@@ -223,7 +223,7 @@ function aiCard(r){
   <div class="hnote">The bar shows how far each share is below its 12-month high. Green under 12%, amber to 30%, red beyond. Signal is based on the average drop.</div></div>`;
 }
 function renderHealth(){
- if(activeTab!=='health')return;const d=HEALTH.data;if(hSec==='ai'){loadCds();loadCapex();}
+ if(activeTab!=='health')return;loadAI();const d=HEALTH.data;if(hSec==='ai'){loadCds();loadCapex();}
  $('healthStatus').innerHTML=d?`<span>Updated <b>${timeAgo(d.fetched)}</b></span>${HEALTH.err?'<span class="bad">Couldn’t refresh; showing the last copy</span>':''}${HEALTH.busy?'<span>Refreshing…</span>':''}`:'';
  if(!d){$('healthBox').innerHTML=`<div class="empty" style="margin-top:12px">${HEALTH.err?'Market health can’t load in this viewer.':'Loading market health…'}</div>`;$('healthOv').innerHTML='';}
  else{
@@ -340,3 +340,5 @@ $('mapSheet').addEventListener('click',e=>{const p=e.target.closest('[data-id]')
  const b=e.target.closest('#mapSeg button');if(b&&b.dataset.a!==mapArea){mapArea=b.dataset.a;mapSel=null;buzz();renderMap();}});
 $('healthBox').addEventListener('click',e=>{const b=e.target.closest('[data-map]');if(b){buzz();openMap(b.dataset.map);}});
 $('healthBox').addEventListener('click',e=>{if(e.target.closest('#cdsMore')){CDSX=!CDSX;buzz();renderHealth();}});
+
+window.addEventListener('wd-ai',()=>{if(activeTab==='health')renderHealth();});

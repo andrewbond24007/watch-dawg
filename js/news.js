@@ -243,15 +243,16 @@ async function loadReactions(){
  const keep={};Object.entries(REACT).forEach(([t,v])=>{if(now/1000-t<20*86400)keep[t]=v;});REACT=keep;store.set('wd.react',REACT);
  if(todo.length)renderNewsTab();
 }
+function aiRelease(e){if(!aiOk())return '';const r=(AIX.d.releases||[]).find(x=>x.title===e.title);return r?aiNote(r.text,'evai'):'';}
 function resultRows(e){
- if(e.result)return `<div class="evres"><span>Actual <b>${esc(e.result)}</b></span></div>`;
+ if(e.result)return `<div class="evres"><span>Actual <b>${esc(e.result)}</b></span></div>`+aiRelease(e);
  if(e.earn){const x=e.earn;if(x.act==null)return '';const beat=x.est!=null?x.act>x.est?'Beat':x.act<x.est?'Miss':'In line':'';
-  const c=x.cur||'$';return `<div class="evres"><span>EPS <b>${c}${x.act.toFixed(2)}</b>${x.est!=null?` vs ${c}${x.est.toFixed(2)} expected`:''}${beat?` <i class="tg">${beat}${x.surprise!=null&&beat!=='In line'?` ${x.surprise>0?'+':''}${x.surprise}%`:''}</i>`:''}</span></div>`;}
+  const c=x.cur||'$';return `<div class="evres"><span>EPS <b>${c}${x.act.toFixed(2)}</b>${x.est!=null?` vs ${c}${x.est.toFixed(2)} expected`:''}${beat?` <i class="tg">${beat}${x.surprise!=null&&beat!=='In line'?` ${x.surprise>0?'+':''}${x.surprise}%`:''}</i>`:''}</span></div>`+aiRelease(e);}
  const acts=actualsFor(e);const nw=ACTFRESH.has(evId(e));const r=REACT[Math.floor(new Date(e.date)/1000)];let h='';
  if(acts.length)h+=`<div class="evres${nw?' isnew':''}">${nw?'<span class="newtag">Just out</span>':''}${acts.map(a=>`<span>${a.multi?esc(a.label)+' ':'Actual '}<b>${esc(a.val)}</b>${a.tag?` <i class="tg">${a.tag}</i>`:''}</span>`).join('')}</div>`;
  if(r&&r.done){const parts=[['S&P fut.',r.spx],['Gold',r.gold],['BTC',r.btc]].filter(x=>x[1]!=null);
   if(parts.length)h+=`<div class="evrx">30 min after: ${parts.map(([n,v])=>`${n} <b class="${v>0?'up':v<0?'down':''}">${fmtPct(v)}</b>`).join(' · ')}</div>`;}
- return h;
+ return h+(h?aiRelease(e):'');
 }
 function evCard(e){
  const t=new Date(e.date).getTime(),now=Date.now(),d=t-now;
@@ -364,7 +365,9 @@ function renderNewsTab(){
   const all=threads.filter(t=>!ts.has(t)).sort((a,b)=>Date.parse(b.head.time)-Date.parse(a.head.time)),minor=all.filter(t=>t.imp<2.2);
   const rest=newsMinor?all:all.filter(t=>t.imp>=2.2),shown=rest.slice(0,newsShown),more=rest.length-shown.length;
   const bucket=t=>{const a=now-Date.parse(t.head.time),d=new Date(t.head.time),td=new Date();return a<3600e3?'Last hour':d.toDateString()===td.toDateString()?'Earlier today':d.toDateString()===new Date(now-864e5).toDateString()?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long'});};
-  let html=top.length?`<div class="day">Top stories${newsCat==='all'?'':' · '+esc(label)}</div><div class="scs">${top.map(storyCard).join('')}</div>`:'';
+  loadAI();const A=AIX.d;
+  let html=newsCat==='all'&&aiOk()&&A.brief?`<div class="card aibrief"><div class="aih"><span class="aib">✨ AI brief</span><small>written ${aiAgo()} from the app’s data</small></div><p class="aihl">${esc(A.brief.headline||'')}</p><ul>${(A.brief.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>${(A.brief.watch||[]).length?`<div class="aiw"><b>Coming up</b><ul>${A.brief.watch.map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div>`:''}<small class="aifoot">Summarised by Google Gemini from the prices, data and headlines in WatchDawg. It can get things wrong; the figures in the app come first.</small></div>`:'';
+  html+=top.length?`<div class="day">Top stories${newsCat==='all'?'':' · '+esc(label)}</div><div class="scs">${top.map(storyCard).join('')}</div>`:'';
   let cur='';shown.forEach(t=>{const b=bucket(t);if(b!==cur){html+=(cur?'</div>':'')+`<div class="day">${b}</div><div class="nlist">`;cur=b;}html+=newsRow(t);});
   if(cur)html+='</div>';
   if(more>0)html+=`<button class="linkbtn earlier" id="newsMore">Show more (${more} left)</button>`;
@@ -429,3 +432,5 @@ function renderSymbolNews(it,fetched){
  else box.innerHTML=`<div class="empty">${fetched?'No news about '+esc(it.n||it.name)+' in the last 48 hours.':'Finding the latest news…'}</div>`;
  if(!fetched)loadAssetNews(it).then(()=>{if(chItem&&assetKey(chItem)===assetKey(it))renderSymbolNews(it,true);});
 }
+
+window.addEventListener('wd-ai',()=>{if(activeTab==='news')renderNewsTab();});

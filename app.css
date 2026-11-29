@@ -788,3 +788,14 @@ body.compact .list{gap:6px}
 .rwhy{flex-basis:100%;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
 .unus{color:var(--amber)!important;font-weight:700}
 .recap{flex-wrap:wrap}.rwhy{white-space:normal}
+
+/* AI layer */
+.aib{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.02em;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:999px;padding:2px 8px;margin-right:6px;vertical-align:1px}
+.ainote{font-size:13.5px;line-height:1.45;margin:8px 0}
+.ainote.evai{font-size:13px;margin:6px 0 0;color:var(--ink)}
+.aibrief{padding:14px 16px;margin-bottom:12px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+.aih{display:flex;justify-content:space-between;align-items:center;gap:8px}.aih small{font-size:11.5px;color:var(--muted)}
+.aihl{font-weight:800;font-size:16px;line-height:1.35;margin:8px 0 6px}
+.aibrief ul{margin:0;padding-left:18px}.aibrief li{font-size:13.5px;line-height:1.45;margin:3px 0}
+.aiw{margin-top:8px}.aiw b{font-size:12.5px}
+.aifoot{display:block;font-size:11px;color:var(--muted);margin-top:8px}
