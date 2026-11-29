@@ -26,6 +26,7 @@ All `/api/*` answers are edge-cached on Vercel (check with the Probe workflow: `
 | `BLS_KEY` | GitHub + Vercel | BLS v2 API: 500 calls/day instead of ~25 |
 | `FRED_KEY` | Vercel | First choice for Fed arrears and FHFA prices; backup for the Freddie mortgage rate |
 | `BEA_KEY` | Vercel | GDP and PCE from BEA's API instead of its web pages |
+| `GEMINI_KEY` | GitHub | AI layer: one Gemini call per full refresh (≤ every 50 min, only when inputs change) writes `ai.json` — News brief, Macro/Health takeaways, release explainers, unusual-move reasons. Notes hide after 3 hours |
 | `EIA_KEY` | Vercel | Weekly US crude inventories in Big events, with the actual change |
 
 ## Rate limits to respect
