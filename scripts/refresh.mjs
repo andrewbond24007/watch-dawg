@@ -321,7 +321,8 @@ if (aiDue) {
     const h = hashOf({ ...inp, now: undefined });
     if (aiPrev && aiPrev.hash === h) console.log('ai: inputs unchanged');
     else {
-      const model = await pickModel(process.env.GEMINI_KEY), out = await generate(process.env.GEMINI_KEY, model, buildPrompt(inp));
+      const model = await pickModel(process.env.GEMINI_KEY), prompt = buildPrompt(inp); console.log(`ai: ${model}, prompt ${prompt.length} chars`);
+      const t0 = Date.now(), out = await generate(process.env.GEMINI_KEY, model, prompt); console.log(`ai: answered in ${Math.round((Date.now() - t0) / 1000)}s`);
       write('ai.json', { updated: new Date().toISOString(), model, hash: h, ...out });
       console.log(`ai: ${model} — ${String(out.brief?.headline || '').slice(0, 100)}`);
     }
