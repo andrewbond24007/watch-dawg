@@ -50,6 +50,7 @@ jobs:
           FRED_KEY: ${{ secrets.FRED_KEY }}
           BEA_KEY: ${{ secrets.BEA_KEY }}
           EIA_KEY: ${{ secrets.EIA_KEY }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
         run: |
           # FinBERT reads the new headlines, then the mood is recomputed with them (skipped quietly if it fails)
           score() { timeout 600 python3 scripts/finbert.py data-branch && node scripts/mood.mjs data-branch || echo "finbert skipped"; }

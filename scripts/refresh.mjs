@@ -16,7 +16,46 @@ import { fetchRadar } from '../lib/radar.mjs';
 import { fetchLiquidity, yahooDaily } from '../lib/liquidity.mjs';
 import { fetchStables } from '../lib/stables.mjs';
 import { fetchCapex } from '../lib/capex.mjs';
-import { fetchVol } from '../lib/vol.mjs';
+import { fetchVol, VOL_SYMS } from '../lib/vol.mjs';
+import { pickModel, generate, buildPrompt, hashOf } from '../lib/gemini.mjs';
+import calendarFn from '../netlify/functions/calendar.mjs';
+// everything the AI layer is allowed to talk about, compacted
+const VOL_NAMES = { 'BTC-USD': 'Bitcoin', 'ETH-USD': 'Ethereum', 'SOL-USD': 'Solana', '^GSPC': 'S&P 500', '^NDX': 'Nasdaq 100', NVDA: 'Nvidia', ANT: 'Anthropic', TSLA: 'Tesla', AAPL: 'Apple', GOOGL: 'Alphabet', TSM: 'TSMC', 'GC=F': 'Gold', 'SI=F': 'Silver', 'PA=F': 'Palladium', 'PL=F': 'Platinum', 'HG=F': 'Copper' };
+async function aiInputs(V) {
+  const ldn = (d) => new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const markets = V ? VOL_SYMS.filter((s) => V.chg?.[s]).map((s) => ({ sym: s, name: VOL_NAMES[s], pct: V.chg[s].pct, price: V.chg[s].price, z: V.sd[s] ? +(Math.abs(V.chg[s].pct) / V.sd[s]).toFixed(1) : null })) : [];
+  const unusual = markets.filter((m) => m.z != null && m.z >= 2 && Math.abs(m.pct) >= 0.5).map((m) => m.sym);
+  const arch = read('news-archive.json', { items: [] }).items, seen = new Set(), headlines = [];
+  const TOP = /^(Reuters|Bloomberg|Financial Times|CNBC|MarketWatch|financialjuice|marketfeed|WatcherGuru|ForexLive|CoinDesk|Kitco|BBC)$/;
+  for (const p of arch) {
+    if (Date.now() - Date.parse(p.time) > 14 * 3600e3) continue;
+    const src = p.src && p.src !== 'news' ? p.src : p.source; if (!TOP.test(src || '')) continue;
+    const t = String(p.text || '').split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 170), k = t.toLowerCase().slice(0, 60);
+    if (t.length < 25 || seen.has(k)) continue; seen.add(k); headlines.push(`[${src}] ${t}`); if (headlines.length >= 70) break;
+  }
+  const R = read('rates.json', {}), rates = { banks: (R.banks || []).map((b) => ({ bank: b.name, rate: b.lo != null ? `${b.lo}-${b.hi}%` : b.value + '%', next: b.next ? ldn(b.next) : null, odds: b.poly?.[0] ? { hike: b.poly[0].hike, hold: b.poly[0].hold, cut: b.poly[0].cut } : null })),
+    inflation: (R.inflation || []).map((i) => ({ name: i.name || i.id, value: i.value, month: i.date?.slice(0, 7), next: i.next ? ldn(i.next) : null })), yields: (R.yields || []).map((y) => ({ name: y.name || y.id, value: y.value })), mortgages: (R.mortgages || []).map((m) => ({ name: m.name || m.id, value: m.value })) };
+  const rad = read('radar.json', null), liq = read('liquidity.json', null), stb = read('stablecoins.json', null);
+  const risk = { radar: rad && { score: rad.score, label: rad.label, m3: rad.m3, signals: rad.signals.map((x) => ({ name: x.short, value: x.value, light: x.light })) }, liquidity: liq && { net_bn: liq.net, chg_3m_bn: liq.w13, trend: liq.trend }, stablecoins: stb && { total_bn: stb.total, chg_30d_bn: stb.d30, trend: stb.trend } };
+  const H = read('health.json', { sections: [] }), sec = (id) => H.sections.find((x) => x.id === id);
+  const cds = read('cds.json', { names: {} }), cap = read('capex.json', null);
+  const ai = { shares: (sec('ai')?.regions || []).map((r) => r.why), capex: cap && { quarter: cap.latest, total_bn: cap.latestTotal, yoy_pct: cap.yoy, last12m_bn: cap.ttm },
+    cds_bp: Object.fromEntries(Object.entries(cds.names).filter(([, v]) => v.daily?.length).map(([k, v]) => { const d = v.daily, l = d.at(-1), m = d.find((x) => Date.parse(x[0]) >= Date.parse(l[0]) - 31 * 864e5); return [v.label || k, { now: l[1], month_ago: m?.[1] }]; })) };
+  const hs = sec('housing'), uk = hs?.regions.find((r) => r.id === 'uk');
+  const housing = uk ? { summary: uk.why, figures: (uk.metrics || []).filter((m) => !m.hidden).map((m) => ({ name: m.label, value: m.value, unit: m.unit, date: m.date })) } : null;
+  const M = read('news-mood.json', { days: {} }).days, td = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const mood = { today: M[td]?.s, yesterday: Object.entries(M).filter(([d]) => d < td).sort().at(-1)?.[1]?.s };
+  let ev = [];
+  try { ev = (await (await calendarFn()).json()).events || []; } catch (e) { /* no calendar this time */ }
+  let acts = {};
+  try { acts = await fetch(`${BASE}/.netlify/functions/actuals?r=ai${Math.floor(Date.now() / 36e5)}`, { signal: AbortSignal.timeout(30000) }).then((r) => r.json()); } catch (e) { /* optional */ }
+  const now = Date.now();
+  const releases = ev.filter((e) => Date.parse(e.date) < now && now - Date.parse(e.date) < 48 * 3600e3 && (e.actual || e.result || e.earn?.act != null)).map((e) => ({ title: e.title, when: ldn(e.date), actual: e.actual || e.result || (e.earn ? `EPS ${e.earn.act}` : ''), forecast: e.forecast || (e.earn?.est != null ? `EPS ${e.earn.est}` : ''), previous: e.previous || '' }));
+  const official = Object.fromEntries(Object.entries(acts).filter(([k, v]) => v && typeof v === 'object' && v.p && v.v != null).map(([k, v]) => [k, `${v.v} (${v.p})`]));
+  if (Object.keys(official).length) releases.push({ title: 'Latest official US figures', actual: JSON.stringify(official), forecast: '', previous: '' });
+  const upcoming = ev.filter((e) => Date.parse(e.date) > now && Date.parse(e.date) - now < 7 * 864e5 && (e.key || e.earn || /crude/i.test(e.title))).slice(0, 14).map((e) => ({ title: e.title, when: ldn(e.date), forecast: e.forecast || '' }));
+  return { now: ldn(now), markets, unusual, headlines, rates, risk, ai, housing, mood, releases, upcoming };
+}
 import { DEFAULT_KEY as TD_DEFAULT_KEY } from '../netlify/functions/td.mjs';
 import { updateMood, dayMood, londonDay, calScore } from '../lib/sentiment.mjs';
 // daily % change of the S&P 500 (by New York trading day) and bitcoin (by UTC day), keyed by date
@@ -271,7 +310,23 @@ if (capDue) {
   catch (e) { errors.capex = String(e.message || e); }
 }
 // each asset's normal daily move, for unusual-move flags on Markets (daily data, full refreshes)
-if (!FAST) { try { write('vol.json', await fetchVol()); } catch (e) { errors.vol = String(e.message || e); } }
+let VOLD = null;
+if (!FAST) { try { VOLD = await fetchVol(); write('vol.json', VOLD); } catch (e) { errors.vol = String(e.message || e); } }
+// Gemini's plain-English layer (brief, takeaways, release explainers, unusual moves): full refreshes, at most
+// every 50 minutes, one call
+const aiPrev = read('ai.json', null), aiDue = !FAST && !!process.env.GEMINI_KEY && (!aiPrev || Date.now() - Date.parse(aiPrev.updated) > 50 * 60e3);
+if (aiDue) {
+  try {
+    const inp = await aiInputs(VOLD);
+    const h = hashOf({ ...inp, now: undefined });
+    if (aiPrev && aiPrev.hash === h) console.log('ai: inputs unchanged');
+    else {
+      const model = await pickModel(process.env.GEMINI_KEY), out = await generate(process.env.GEMINI_KEY, model, buildPrompt(inp));
+      write('ai.json', { updated: new Date().toISOString(), model, hash: h, ...out });
+      console.log(`ai: ${model} — ${String(out.brief?.headline || '').slice(0, 100)}`);
+    }
+  } catch (e) { errors.gemini = String(e.message || e); console.warn('ai:', e.message); }
+}
 if (!FAST) write('history.json', hist);
 // release dates that are typed in by hand: warn (through the source checks) when a list is about to run out
 const schedKeys = [];
@@ -283,7 +338,7 @@ for (const [k, list] of Object.entries({ 'schedule:us_releases': SCHEDULE.map((e
 // the data branch is only read through raw GitHub links: tell Vercel never to deploy it (each deploy counts
 // towards the free plan's 100 a day)
 fs.writeFileSync(path.join(dir, 'vercel.json'), JSON.stringify({ git: { deploymentEnabled: false } }));
-const status = updateStatus(read('status.json', {}), errors, [...Object.keys(SOURCE_NAMES), ...newsKeys, ...schedKeys].filter((k) => (!FAST || /^(rates:|cds)/.test(k)) && (k !== 'earnings' || earnDue) && (k !== 'eia' || eiaDue) && (!['radar', 'liquidity'].includes(k) || radarDue) && (k !== 'stablecoins' || !FAST) && (k !== 'capex' || capDue) && (k !== 'vol' || !FAST)));
+const status = updateStatus(read('status.json', {}), errors, [...Object.keys(SOURCE_NAMES), ...newsKeys, ...schedKeys].filter((k) => (!FAST || /^(rates:|cds)/.test(k)) && (k !== 'earnings' || earnDue) && (k !== 'eia' || eiaDue) && (!['radar', 'liquidity'].includes(k) || radarDue) && (k !== 'stablecoins' || !FAST) && (k !== 'capex' || capDue) && (k !== 'vol' || !FAST) && (k !== 'gemini' || aiDue)));
 status.seconds = Math.round((Date.now() - t0) / 1000);
 write('status.json', status);
 const down = Object.entries(status.sources).filter(([, v]) => !v.ok);
