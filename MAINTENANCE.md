@@ -54,5 +54,5 @@ Official sources: bls.gov/schedule, bea.gov/news/schedule, federalreserve.gov FO
 - Telegram marked @WalterBloomberg fake (no posts); it was removed.
 - DTCC public swap data: personal use only.
 - Google News feeds (Reuters, Bloomberg, Kitco) retry with US settings, then fall back to the saved archive when throttled.
-- News mood (v2) weights sources and relevance; changing the method (bump `MOOD_VERSION`) rescores and re-backfills.
+- News mood (v3): FinBERT (ProsusAI/finbert, run by `scripts/finbert.py` in the refresh, model cached by Actions) plus the word list, blended and rescaled weekly by `tuneMood` (50 = typical day). Unusual moves use `vol.json` (90-day daily volatility per asset). News mood earlier versions weighted sources and relevance; changing the method (bump `MOOD_VERSION`) rescores and re-backfills.
 - Monthly sources now used instead of quarterly BIS where possible: UK (Land Registry UK HPI), Ireland (CSO RPPI).
