@@ -783,3 +783,8 @@ body.compact .list{gap:6px}
 .cxt small{display:block;font-size:11.5px;color:var(--muted)}.cxt small i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
 .cxt b{display:block;font-size:15px}.cxt em{font-style:normal;font-size:11px}
 .cxy{font-weight:800}
+
+.rc small{font-size:10.5px;color:var(--muted);margin-left:3px}
+.rwhy{flex-basis:100%;font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+.unus{color:var(--amber)!important;font-weight:700}
+.recap{flex-wrap:wrap}.rwhy{white-space:normal}

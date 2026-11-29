@@ -190,22 +190,31 @@ function tick(now){
  park.raf=activeTab==='park'?requestAnimationFrame(tick):0;
 }
 
+/* unusual moves: today's move against the asset's normal daily move (90-day volatility, saved by the refresh) */
+let VOL={sd:{},at:0};
+async function loadVol(){if(Date.now()-VOL.at<60*60e3)return;VOL.at=Date.now();try{const j=await fetch('/data/vol.json?t='+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null);if(j&&j.sd){VOL.sd=j.sd;renderRecap();}}catch(e){VOL.at=0;}}
+function ySym(it){if(it.kind==='crypto')return (it.s||'')+'-USD';if(it.kind==='metal')return it.y||'';if(it.tk==='S&P 500')return '^GSPC';if(it.tk==='NDX')return '^NDX';return it.y||it.q||it.tk||'';}
+// how many "normal days" today's move is; without a baseline, 2% (stocks, metals) or 5% (crypto) counts as unusual
+function zOf(i){if(i.pct==null)return 0;const sd=VOL.sd[ySym(i.item)];return sd?Math.abs(i.pct)/sd:Math.abs(i.pct)/(i.item.kind==='crypto'?2.5:1);}
+const isUnusual=i=>zOf(i)>=2&&Math.abs(i.pct)>=.5;
 function renderRecap(){if(typeof renderTape==="function")renderTape();if(typeof renderCompact==="function")renderCompact();
- const el=$('recap');if(!el)return;
- const big=parkItems().filter(i=>i.pct!=null&&Math.abs(i.pct)>=2).sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct)).slice(0,3);
+ const el=$('recap');if(!el)return;loadVol();
+ const big=parkItems().filter(isUnusual).sort((a,b)=>zOf(b)-zOf(a)).slice(0,3);
  if(!big.length){el.hidden=true;return;}
  el.hidden=false;
  const p1=v=>(v>0?'+':'−')+Math.abs(v).toFixed(1)+'%';
- el.innerHTML=`<span class="rl">Big moves</span><span class="rcs">${big.map(i=>`<span class="rc">${esc(i.label)} <b class="${i.pct>0?'up':'down'}">${p1(i.pct)}</b></span>`).join(' ')}</span><span class="rw">Why ›</span>`;
+ // the likeliest reason for the most unusual one, from the news it's mentioned in
+ let why='';try{const r=pickReason(whyFor(big[0].item).direct);if(r){const t=calm(splitTag(r.text).body.split('\n')[0]);why=`<span class="rwhy">${esc(big[0].label)}: ${esc(t.length>90?t.slice(0,87)+'…':t)}</span>`;}}catch(e){}
+ el.innerHTML=`<span class="rl">Unusual moves</span><span class="rcs">${big.map(i=>`<span class="rc">${esc(i.label)} <b class="${i.pct>0?'up':'down'}">${p1(i.pct)}</b><small>${zOf(i).toFixed(1)}× normal</small></span>`).join(' ')}</span><span class="rw">Why ›</span>${why}`;
 }
 let moverFetch=0;
 function renderMovers(items){
  const known=items.filter(i=>i.pct!=null).sort((a,b)=>b.pct-a.pct);
  const box=$('movers');
  if(!known.length){box.hidden=true;return;}box.hidden=false;
- box.innerHTML=known.map((i,ix)=>{const top=Math.abs(i.pct)>=1.5?pickReason(whyFor(i.item).direct):null;return `<button class="mv" data-ix="${ix}" style="--c:${colorVar(i.c)}"><i></i><span class="mvn"><b>${esc(i.name)}</b>${i.label!==i.name?`<small>${esc(i.label)}</small>`:''}${(ex=>ex?`<em class="why ahl">${extLabel(ex)} <b class="${ex.chg>0?'up':ex.chg<0?'down':''}">${fmtPct(ex.chg)}</b> · ${money(ex.price)}</em>`:'')(i.item.kind==='stock'?extFor(i.item):null)}${top?`<em class="why">${esc(splitTag(top.text).body.split('\n')[0])}</em>`:''}</span><span class="p num ${i.pct>0?'up':i.pct<0?'down':''}">${fmtPct(i.pct)}</span></button>`;}).join('');
+ box.innerHTML=known.map((i,ix)=>{const top=(isUnusual(i)||Math.abs(i.pct)>=1.5)?pickReason(whyFor(i.item).direct):null;return `<button class="mv" data-ix="${ix}" style="--c:${colorVar(i.c)}"><i></i><span class="mvn"><b>${esc(i.name)}</b>${i.label!==i.name?`<small>${esc(i.label)}</small>`:''}${isUnusual(i)?`<small class="unus">Unusual · ${zOf(i).toFixed(1)}× normal</small>`:''}${(ex=>ex?`<em class="why ahl">${extLabel(ex)} <b class="${ex.chg>0?'up':ex.chg<0?'down':''}">${fmtPct(ex.chg)}</b> · ${money(ex.price)}</em>`:'')(i.item.kind==='stock'?extFor(i.item):null)}${top?`<em class="why">${esc(splitTag(top.text).body.split('\n')[0])}</em>`:''}</span><span class="p num ${i.pct>0?'up':i.pct<0?'down':''}">${fmtPct(i.pct)}</span></button>`;}).join('');
  box.querySelectorAll('.mv').forEach(b=>b.addEventListener('click',()=>openChart(known[+b.dataset.ix].item)));
- const need=known.filter(i=>Math.abs(i.pct)>=1.5).map(i=>i.item).filter(it=>{const c=ASSETNEWS[assetKey(it)];return !c||(!c.busy&&Date.now()-c.at>8*60e3);}).slice(0,6);
+ const need=known.filter(i=>isUnusual(i)||Math.abs(i.pct)>=1.5).map(i=>i.item).filter(it=>{const c=ASSETNEWS[assetKey(it)];return !c||(!c.busy&&Date.now()-c.at>8*60e3);}).slice(0,6);
  if(need.length&&Date.now()-moverFetch>20e3){moverFetch=Date.now();Promise.all(need.map(it=>loadAssetNews(it))).then(()=>{if(activeTab==='park')renderMovers(parkItems());});}
 }
 addEventListener('resize',()=>{if(activeTab==='park')syncPark();});
