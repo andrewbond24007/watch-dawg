@@ -17,7 +17,7 @@ import { fetchLiquidity, yahooDaily } from '../lib/liquidity.mjs';
 import { fetchStables } from '../lib/stables.mjs';
 import { fetchCapex } from '../lib/capex.mjs';
 import { fetchVol, VOL_SYMS } from '../lib/vol.mjs';
-import { pickModel, generate, buildPrompt, hashOf } from '../lib/gemini.mjs';
+import { pickModel, generateAny, buildPrompt, hashOf } from '../lib/gemini.mjs';
 import calendarFn from '../netlify/functions/calendar.mjs';
 // everything the AI layer is allowed to talk about, compacted
 const VOL_NAMES = { 'BTC-USD': 'Bitcoin', 'ETH-USD': 'Ethereum', 'SOL-USD': 'Solana', '^GSPC': 'S&P 500', '^NDX': 'Nasdaq 100', NVDA: 'Nvidia', ANT: 'Anthropic', TSLA: 'Tesla', AAPL: 'Apple', GOOGL: 'Alphabet', TSM: 'TSMC', 'GC=F': 'Gold', 'SI=F': 'Silver', 'PA=F': 'Palladium', 'PL=F': 'Platinum', 'HG=F': 'Copper' };
@@ -321,8 +321,8 @@ if (aiDue) {
     const h = hashOf({ ...inp, now: undefined });
     if (aiPrev && aiPrev.hash === h) console.log('ai: inputs unchanged');
     else {
-      const model = await pickModel(process.env.GEMINI_KEY), prompt = buildPrompt(inp); console.log(`ai: ${model}, prompt ${prompt.length} chars`);
-      const t0 = Date.now(), out = await generate(process.env.GEMINI_KEY, model, prompt); console.log(`ai: answered in ${Math.round((Date.now() - t0) / 1000)}s`);
+      const models = await pickModel(process.env.GEMINI_KEY), prompt = buildPrompt(inp); console.log(`ai: ${models.join(', ')}, prompt ${prompt.length} chars`);
+      const t0 = Date.now(), { model, out } = await generateAny(process.env.GEMINI_KEY, models, prompt); console.log(`ai: ${model} answered in ${Math.round((Date.now() - t0) / 1000)}s`);
       write('ai.json', { updated: new Date().toISOString(), model, hash: h, ...out });
       console.log(`ai: ${model} — ${String(out.brief?.headline || '').slice(0, 100)}`);
     }
