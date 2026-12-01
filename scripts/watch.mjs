@@ -63,7 +63,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const active = wins.filter((w) => w.from <= now && now < w.to && open(w));
     fs.writeFileSync(path.join(dir, 'watch.json'), JSON.stringify({ at: new Date(now).toISOString(), until: new Date(Math.min(HARD_END, Math.max(BASE_END, ...wins.filter(open).filter((w) => w.from <= now + AHEAD).map((w) => w.to)))).toISOString(),
       active: active.filter((w) => !w.once).map((w) => ({ name: w.name, at: new Date(w.at).toISOString(), to: new Date(w.to).toISOString() })),
-      next: wins.filter((w) => w.from > now && !w.once).slice(0, 5).map((w) => ({ name: w.name, at: new Date(w.at).toISOString() })),
+      next: windows(now, now + 48 * 60 * MIN, ctx).filter((w) => w.from > now && !w.once).slice(0, 5).map((w) => ({ name: w.name, at: new Date(w.at).toISOString() })),
       got: [...st.entries()].filter(([, v]) => v.got).map(([, v]) => v.got).slice(-5) }));
     const due = active.filter((w) => now - (st.get(w.id)?.last || 0) >= w.every - 20e3);
     if (due.length) {
