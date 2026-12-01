@@ -804,3 +804,9 @@ body.compact .list{gap:6px}
 .aibrief ul{margin:0;padding-left:18px}.aibrief li{font-size:13.5px;line-height:1.45;margin:3px 0}
 .aiw{margin-top:8px}.aiw b{font-size:12.5px}
 .aifoot{display:block;font-size:11px;color:var(--muted);margin-top:8px}
+/* freshness: figures overdue for their next release */
+.latetag{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#8a5a00;background:#ffe9b8;border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:1px}
+@media (prefers-color-scheme:dark){.latetag{color:#ffd27a;background:#4a3510}}
+.latenote{color:#a86a00;font-size:12px}
+@media (prefers-color-scheme:dark){.latenote{color:#f0b94d}}
+.srctab{font-style:normal;font-size:11px;color:var(--muted);margin-left:4px}

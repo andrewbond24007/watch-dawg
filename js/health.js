@@ -83,17 +83,17 @@ function mRange(m){const v=(m.series||[]).map(p=>p[1]).filter(x=>x!=null);if(v.l
 function metricRow(m,key){
  const isNew=key&&HFRESH.has(key),t=m.trend||0,ch=mChange(m),rng=mRange(m);
  return `<div class="hm${isNew?' isnew':''}" data-k="${esc(key||'')}"><button class="hmb" aria-expanded="false">
-  <span class="ml">${esc(SL[m.id]||m.short||m.label)}${isNew?'<span class="newtag">New</span>':''}</span>
+  <span class="ml">${esc(SL[m.id]||m.short||m.label)}${isNew?'<span class="newtag">New</span>':''}${lateTag('h:'+m.id)}</span>
   <span class="mvl"><span class="hval num">${mVal(m)}</span>${ch?`<span class="hchg">${ch}</span>`:''}</span>
   <span class="spk"><svg viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true" data-sp="${esc(m.id)}" data-v="${t>0?'--up':t<0?'--down':'--muted'}"></svg>${rng?`<small>${rng}</small>`:''}</span></button>
-  <div class="md" hidden><b>${esc(m.label)}</b><br>${hDate(m)} · ${esc(m.src||'')}${m.extra?`<br>${esc(m.extra)}`:''}${m.noscore?'<br><i>Shown for context; doesn’t count towards the rating.</i>':''}</div></div>`;
+  <div class="md" hidden><b>${esc(m.label)}</b><br>${hDate(m)} · ${esc(m.src||'')}${lateNote('h:'+m.id)}${m.extra?`<br>${esc(m.extra)}`:''}${m.noscore?'<br><i>Shown for context; doesn’t count towards the rating.</i>':''}</div></div>`;
 }
 function momStrip(r,ms,key){
  const mm=ms.filter(m=>m.grp==='mom');if(!mm.length)return '';
  const order=TILES[key]||[],tiles=[...order.map(id=>mm.find(m=>m.id===id)).filter(Boolean),...mm.filter(m=>!order.includes(m.id))].slice(0,3);
  const MW={up:['↗','Picking up','green'],flat:['→','Steady','amber'],down:['↘','Slowing','red']},w=MW[r.momentum]||null;
  return `<div class="mom"><div class="momh"><span>Momentum</span>${w?`<span class="sig ${w[2]}">${w[0]} ${w[1]}</span>`:''}</div><div class="mtiles" style="--n:${tiles.length}">${tiles.map(m=>{const k=key+'/'+m.id,nw=HFRESH.has(k);
-  return `<button class="mtile${nw?' isnew':''}" data-jump="${esc(k)}"><small>${esc(TL[m.id]||SL[m.id]||m.short)}${nw?' <span class="newtag">New</span>':''}</small><b class="num">${mVal(m)}</b><span>${mChange(m)||esc(hDate(m))}</span></button>`;}).join('')}</div></div>`;
+  return `<button class="mtile${nw?' isnew':''}" data-jump="${esc(k)}"><small>${esc(TL[m.id]||SL[m.id]||m.short)}${nw?' <span class="newtag">New</span>':''}${lateTag('h:'+m.id)}</small><b class="num">${mVal(m)}</b><span>${mChange(m)||esc(hDate(m))}</span></button>`;}).join('')}</div></div>`;
 }
 function medTable(rows,pre){
  const cell=(lab,v,cls)=>`<span><small>${lab}</small><b class="${cls||''}">${v}</b></span>`;
@@ -108,7 +108,7 @@ function regionCard(r){
  const groups=[['Momentum',rest.filter(m=>m.grp==='mom')],['Rents and yields',rest.filter(m=>m.grp!=='mom'&&m.noscore)],['More figures',rest.filter(m=>m.grp!=='mom'&&!m.noscore)]].filter(g=>g[1].length);
  const hasDd=r.dd&&r.stocks&&r.stocks.length,moreN=rest.length+(hasDd?r.stocks.length:0);
  const open=HEXP.has(key)||rest.some(m=>HFRESH.has(key+'/'+m.id));
- const kt=keyM.length?`<div class="ktiles mtiles" style="--n:${keyM.length}"${open?' hidden':''}>${keyM.map(m=>{const k=key+'/'+m.id,nw=HFRESH.has(k),t=m.trend||0;return `<button class="mtile${nw?' isnew':''}" data-jump="${esc(k)}"><small>${esc(KTL[m.id]||SL[m.id]||m.short||m.label)}${nw?' <span class="newtag">New</span>':''}</small><b class="num">${mVal(m)}</b><span>${mChange(m)||esc(hDate(m))}</span></button>`;}).join('')}</div>`:'';
+ const kt=keyM.length?`<div class="ktiles mtiles" style="--n:${keyM.length}"${open?' hidden':''}>${keyM.map(m=>{const k=key+'/'+m.id,nw=HFRESH.has(k),t=m.trend||0;return `<button class="mtile${nw?' isnew':''}" data-jump="${esc(k)}"><small>${esc(KTL[m.id]||SL[m.id]||m.short||m.label)}${nw?' <span class="newtag">New</span>':''}${lateTag('h:'+m.id)}</small><b class="num">${mVal(m)}</b><span>${mChange(m)||esc(hDate(m))}</span></button>`;}).join('')}</div>`:'';
  const mapA=hSec==='housing'?{us:'us',uk:'uk',ie:'ie',med:'med'}[r.id]:null;
  const more=moreN||keyM.length?`<div class="more"${open?'':' hidden'}>${keyM.length?`<div class="subh">Key figures</div>${keyM.map(m=>metricRow(m,key+'/'+m.id)).join('')}`:''}${groups.map(([h,list])=>`<div class="subh">${h}</div>${list.map(m=>metricRow(m,key+'/'+m.id)).join('')}`).join('')}${hasDd?`<div class="subh">Each landlord</div>${ddList(r.stocks)}`:''}${r.note?`<div class="hnote">${esc(r.note)}</div>`:''}</div>
   <button class="morebtn" data-exp="${esc(key)}" aria-expanded="${open}">${open?'Show less':`Details · all ${moreN+keyM.length} figures`}<span class="ch">▾</span></button>`:r.note?`<div class="hnote">${esc(r.note)}</div>`:'';
@@ -197,7 +197,7 @@ function capexCard(){
 function cdsCard(){
  const d=CDS.data;if(!d)return '';
  // traded levels (DTCC swap tape) when the company has them, else the levels quoted in the news
- const rows=Object.entries(d.names).map(([id,n])=>{const tr=(n.daily||[]).map(([date,bp,k])=>({date,bp,k,source:`${k} trade${k===1?'':'s'}`})),p=tr.length?tr:(n.points||[]),l=p.at(-1);if(!l)return null;
+ const rows=Object.entries(d.names).map(([id,n])=>{const tr=(n.daily||[]).map(([date,bp,k,y])=>({date,bp,k,y,source:`${k} trade${k===1?'':'s'}`})),p=tr.length?tr:(n.points||[]),l=p.at(-1);if(!l)return null;
   const m1=p.slice().reverse().find(x=>Date.parse(l.date)-Date.parse(x.date)>=25*864e5),ch=m1?l.bp-m1.bp:null;return {id,n,p,l,ch};}).filter(Boolean)
   .sort((a,b)=>b.l.bp-a.l.bp);
  if(!rows.length)return `<div class="card hreg"><div class="hh"><span class="fl">🛡️</span><h3>Credit default swaps</h3></div><div class="why">Collecting: levels appear here as the news reports them.</div></div>`;
@@ -205,7 +205,7 @@ function cdsCard(){
  const col=bp=>bp>=200?'var(--down)':bp>=100?'#d99a00':'var(--up)';
  const sig=rows[0].l.bp>=200?'red':rows[0].l.bp>=100?'amber':'green';
  const list=rows.map(r=>{const old=Date.now()-Date.parse(r.l.date)>14*864e5;
-  return `<div class="cdsr${old?' old':''}"><div class="nm">${esc(r.n.label)}<small>${new Date(r.l.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short'})} · ${esc(r.l.source||'')}</small></div>
+  return `<div class="cdsr${old?' old':''}"><div class="nm">${esc(r.n.label)}${lateTag('cds:'+r.id)}<small>${new Date(r.l.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short'})} · ${esc(r.l.source||'')}${r.l.y?` · from ${r.l.y}-year trades`:''}</small></div>
    <div class="r"><i class="cdsdot" style="background:${CDSC[r.id]||'var(--accent)'}"></i><b class="num">${Math.round(r.l.bp)} bp</b>${r.ch!=null?` <em class="${r.ch>0?'down':r.ch<0?'up':''}">${r.ch>0?'+':r.ch<0?'−':''}${Math.abs(Math.round(r.ch))} in a month</em>`:''}</div>
    ${cdsSpark(r)}<div class="bar" style="--c:${col(r.l.bp)}"><i style="width:${Math.min(100,r.l.bp/mx*100)}%"></i></div>
    ${CDSX&&(r.n.points||[]).length?`<div class="cdsp">${r.n.points.slice(-8).reverse().map(x=>`<a href="${esc(x.link)}" target="_blank" rel="noopener"><span>${x.date.slice(5)}</span><b>${Math.round(x.bp)}</b> ${esc(x.title.slice(0,110))}</a>`).join('')}</div>`:''}</div>`;}).join('');
@@ -241,7 +241,8 @@ function renderHealth(){
 }
 /* data source monitor: written by the scheduled refresh */
 let DSRC={data:null,at:0},srcOpen=false;
-async function loadSourceStatus(){if(DSRC.data&&Date.now()-DSRC.at<10*60e3)return;try{const j=await fetch('/data/status.json?t='+Math.floor(Date.now()/3e5)).then(r=>r.ok?r.json():null);if(j&&j.sources){DSRC={data:j,at:Date.now()};renderSources();}}catch(e){}}
+async function loadSourceStatus(){const j=await loadStatus();if(j){DSRC={data:j,at:Date.now()};renderSources();}}
+window.addEventListener('wd-status',()=>{DSRC={data:STATUS.d,at:Date.now()};if(activeTab==='health')renderHealth();if(activeTab==='rates')renderRates();});
 const SCHED={us_releases:'US release dates (jobs, PCE, GDP)',health:'Housing release dates',fomc:'Fed meeting dates',mpc:'BoE meeting dates',ecb:'ECB meeting dates',us_cpi:'US CPI dates',ea_hicp:'Euro inflation dates'};
 const srcLabel=k=>SRCN[k]||(k.startsWith('news:')?'News feed: '+k.slice(5):k.startsWith('schedule:')?'Calendar: '+(SCHED[k.slice(9)]||k.slice(9)):k);
 const SRCN={'rates:fed':'New York Fed policy rate','rates:boe':'Bank of England Bank Rate','rates:ecb':'ECB deposit rate','rates:treasury':'US Treasury yields','rates:freddie':'Freddie Mac (Rates tab)','rates:boe_mortgage':'BoE quoted mortgage rates','rates:gilts':'UK gilt yields','rates:ecb_yield':'Euro-area yields','rates:ecb_hicp':'Euro-area inflation','cds:dtcc':'DTCC swap trades',earnings:'Earnings dates (Finnhub)',eia:'EIA crude inventories',radar:'Recession radar (FRED)',liquidity:'Liquidity tracker (FRED)',stablecoins:'Stablecoin supply (DefiLlama)',capex:'Big tech AI spending (SEC)',vol:'Normal daily moves (Yahoo)',gemini:'AI summaries (Gemini)',cds:'CDS news quotes','rates:bls':'BLS inflation','rates:ons':'ONS inflation','rates:futures':'Fed funds futures','rates:polymarket_fed':'Polymarket (Fed)','rates:polymarket_boe':'Polymarket (BoE)','rates:polymarket_ecb':'Polymarket (ECB)','rates:all':'Rates tab',bis:'BIS house prices',bis_cre:'BIS commercial property prices',fed:'Federal Reserve arrears',freddie:'Freddie Mac mortgage rates',fhfa:'FHFA house prices',boe:'Bank of England',ecb:'ECB mortgage rates',trepp:'Trepp office arrears',kastle:'Kastle office attendance',zillow:'Zillow rents and values',oecd:'OECD rents',treasury:'US 10-year Treasury',ons:'ONS rents',landreg:'Land Registry UK prices',landreg_ni:'Land Registry NI prices',numbeo:'Numbeo rental yields',zillow_momentum:'Zillow sales momentum',hmrc:'HMRC home sales',cso_sales:'CSO Irish sales',cso_prices:'CSO Irish house prices',nowcast:'Cleveland Fed nowcast','map:us':'US price map','map:uk':'UK price map','map:ni':'NI price map','map:ie':'Ireland price map','map:med':'Mediterranean price map',health:'Health data build'};
@@ -250,10 +251,20 @@ function renderSources(){
  // a source only counts as down after a full day of failing: one slow or refused check usually clears on the next
  // refresh, and the last good figures stay on screen meanwhile
  const longFail=v=>!v.ok&&Date.now()-Date.parse(v.since||d.updated)>24*3600e3,down=all.filter(([,v])=>longFail(v));
+ // figures overdue for their next release (the source answers, but with an old number)
+ const late=Object.entries(d.fresh||{}).filter(([,v])=>v.state==='late').sort((a,b)=>a[1].tab.localeCompare(b[1].tab)||a[1].name.localeCompare(b[1].name));
  const st=$('healthStatus');st.querySelector('.srcchip')?.remove();
- if(down.length)st.insertAdjacentHTML('beforeend',`<button class="srcchip" aria-expanded="${srcOpen}">⚠ ${down.length} source${down.length>1?'s':''} down</button>`);
+ const chip=[down.length?`${down.length} source${down.length>1?'s':''} down`:'',late.length?`${late.length} figure${late.length>1?'s':''} overdue`:''].filter(Boolean).join(' · ');
+ if(chip)st.insertAdjacentHTML('beforeend',`<button class="srcchip" aria-expanded="${srcOpen}">⚠ ${chip}</button>`);
  const box=$('srcList');if(!box)return;
- box.innerHTML=`<div class="subh" style="margin-top:12px">Data sources · checked ${timeAgo(d.updated)}</div>`+all.sort((a,b)=>(a[1].ok-b[1].ok)||(srcLabel(a[0])).localeCompare(srcLabel(b[0]))).map(([k,v])=>`<div class="src ${v.ok?'ok':longFail(v)?'bad':'slow'}"><span>${v.ok?'✓':longFail(v)?'✕':'↻'}</span><span>${esc(srcLabel(k))}${v.ok?'':`<small>Down since ${timeAgo(v.since)}${v.lastOk?' · last worked '+timeAgo(v.lastOk):''} · ${esc(v.error||'')}</small>`}</span></div>`).join('');
+ const W=d.watch,wl=t=>new Date(t).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'});
+ const watchOn=W&&Date.parse(W.until)>Date.now()&&Date.now()-Date.parse(W.at)<20*60e3;
+ const watch=W?`<div class="subh" style="margin-top:12px">Release watch</div><div class="hnote">Around each publication time the app checks the source every 2–5 minutes, so new figures show within minutes of release.</div>`
+  +(watchOn&&W.active?.length?W.active.map(a=>`<div class="src ok"><span>◉</span><span>Watching now: ${esc(a.name)}<small>released ${wl(a.at)}</small></span></div>`).join(''):'')
+  +(W.got||[]).slice().reverse().map(g=>`<div class="src ok"><span>✓</span><span>Picked up ${esc(g.name)}<small>${g.after?g.after+' min after release':'at release'} · ${timeAgo(g.at)}</small></span></div>`).join('')
+  +(W.next||[]).slice(0,4).map(n=>`<div class="src"><span>◷</span><span>${esc(n.name)}<small>${wl(n.at)}</small></span></div>`).join(''):'';
+ const fr=late.length?`<div class="subh" style="margin-top:12px">Overdue figures</div><div class="hnote">The source answers, but its newest figure is older than the publisher normally leaves it.</div>`+late.map(([k,v])=>`<div class="src slow"><span>⏳</span><span>${esc(v.name)} <em class="srctab">${esc(v.tab)}</em><small>${esc(lateText(v))}</small></span></div>`).join(''):`<div class="subh" style="margin-top:12px">Figures</div><div class="src ok"><span>✓</span><span>Every figure is as recent as its publisher’s schedule allows</span></div>`;
+ box.innerHTML=fr+watch+`<div class="subh" style="margin-top:12px">Data sources · checked ${timeAgo(d.updated)}</div>`+all.sort((a,b)=>(a[1].ok-b[1].ok)||(srcLabel(a[0])).localeCompare(srcLabel(b[0]))).map(([k,v])=>`<div class="src ${v.ok?'ok':longFail(v)?'bad':'slow'}"><span>${v.ok?'✓':longFail(v)?'✕':'↻'}</span><span>${esc(srcLabel(k))}${v.ok?'':`<small>Down since ${timeAgo(v.since)}${v.lastOk?' · last worked '+timeAgo(v.lastOk):''} · ${esc(v.error||'')}</small>`}</span></div>`).join('');
 }
 $('healthStatus').addEventListener('click',e=>{if(!e.target.closest('.srcchip'))return;const h=document.querySelector('details.how');h.open=true;buzz();$('srcList').scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});});
 function renderHealthCal(){

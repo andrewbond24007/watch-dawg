@@ -32,3 +32,15 @@ test('a lone off-scale print is skipped and does not flip the next day', () => {
   const d = buildDaily({ '2026-11-17': { x: { q: [49], c: [] } }, '2026-11-18': { x: { q: [], c: [[13075, 13000]] } }, '2026-11-19': { x: { q: [], c: [[166, 52]] } } });
   assert.deepEqual(d.x.map((r) => r[1]), [49, 52]);
 });
+test('other maturities stand in for a day without 5-year trades, scaled by the name ratio', () => {
+  // 5-year at 1300 while the 2-year trades at 1000 (ratio 1.3) on two days; then a day with only 2-year trades
+  const day = (five, two) => ({ _t: 1, cw: { q: five ? [five] : [], c: [], o: [[2.1, two]] } });
+  const d = buildDaily({ '2026-11-20': day(1300, 1000), '2026-11-23': day(1320, 1010), '2026-11-24': day(1350, 1040), '2026-11-30': day(null, 1060) });
+  const last = d.cw.at(-1);
+  assert.equal(last[0], '2026-11-30'); assert.equal(last[3], 2);
+  assert.ok(Math.abs(last[1] - 1060 * 1.3) < 15, String(last[1]));
+});
+test('no stand-in without a known ratio', () => {
+  const d = buildDaily({ '2026-11-20': { _t: 1, x: { q: [200], c: [] } }, '2026-11-23': { _t: 1, x: { q: [], c: [], o: [[3, 150]] } } });
+  assert.deepEqual(d.x.map((r) => r[0]), ['2026-11-20']);
+});

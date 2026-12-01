@@ -87,3 +87,15 @@ const aiAgo=()=>{if(!AIX.d)return '';const m=Math.round((Date.now()-Date.parse(A
 const AIOPEN=new Set();
 const aiNote=(t,cls='',id=cls||'x')=>t&&aiOk()?`<details class="ainote ${cls}" data-aid="${esc(id)}"${AIOPEN.has(id)?' open':''}><summary><span class="aib">✨ AI summary</span><span class="aich">▾</span></summary><p>${esc(t)}</p></details>`:'';
 document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details[data-aid]')){d.open?AIOPEN.add(d.dataset.aid):AIOPEN.delete(d.dataset.aid);}},true);
+/* ---------- freshness: which figures are overdue for their next release (status.json, written by the refresh) ---------- */
+let STATUS={d:null,at:0};
+async function loadStatus(){if(Date.now()-STATUS.at<5*60e3)return STATUS.d;STATUS.at=Date.now();
+ try{const j=await fetch('/data/status.json?t='+Math.floor(Date.now()/3e5)).then(r=>r.ok?r.json():null);if(j&&j.sources){const ch=!STATUS.d||STATUS.d.updated!==j.updated;STATUS.d=j;if(ch)window.dispatchEvent(new Event('wd-status'));}}catch(e){STATUS.at=0;}return STATUS.d;}
+const lateOf=k=>{const f=STATUS.d?.fresh?.[k];return f&&f.state==='late'?f:null;};
+const lateTag=k=>lateOf(k)?'<span class="latetag">Overdue</span>':'';
+const fdate=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+function lateText(f){if(!f)return '';
+ if(/5-year trades/.test(f.why||''))return `No 5-year trades reported since ${fdate(f.date+'T12:00:00Z')}.`;
+ if(/weekdays/.test(f.why||''))return `Not updated since ${fdate(f.date+'T12:00:00Z')} (${f.why}).`;
+ return `The next figure was due${f.since?' by '+fdate(f.since):''} and hasn’t appeared yet. The app checks for it every few minutes around the usual release time.`;}
+const lateNote=k=>{const f=lateOf(k);return f?`<br><span class="latenote">⚠ ${esc(lateText(f))}</span>`:'';};

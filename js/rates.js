@@ -117,15 +117,15 @@ function bankCard(b){
 /* rows in the Health style: label, value, change, sparkline; tap for source and next update */
 function rRow(o){
  const key=o.key,nw=key&&RFRESH.has(key);
- return `<div class="hm${nw?' isnew':''}"><button class="hmb" aria-expanded="false"><span class="ml">${o.flag?o.flag+' ':''}${esc(o.name)}${nw?'<span class="newtag">New</span>':''}${o.live?'<span class="rlive">Live</span>':''}</span>
+ return `<div class="hm${nw?' isnew':''}"><button class="hmb" aria-expanded="false"><span class="ml">${o.flag?o.flag+' ':''}${esc(o.name)}${nw?'<span class="newtag">New</span>':''}${o.live?'<span class="rlive">Live</span>':''}${o.fk?lateTag(o.fk):''}</span>
   <span class="mvl"><span class="hval num">${o.val}</span>${o.chg?`<span class="hchg">${o.chg}</span>`:''}</span>
   <span class="spk"><svg viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true" data-rsp="${esc(o.id)}" data-v="${o.trend>0?'--down':o.trend<0?'--up':'--muted'}"></svg>${o.next?`<small>Next ${cdEl(o.next)}</small>`:o.sub?`<small>${esc(o.sub)}</small>`:''}</span></button>
-  <div class="md" hidden>${o.detail}</div></div>`;
+  <div class="md" hidden>${o.detail}${o.fk?lateNote(o.fk):''}</div></div>`;
 }
 const RSER={};
 function secCard(id,icon,title,why,items,rowsHtml,extra=''){
  const open=REXP.has(id),nw=items.some(o=>o.key&&RFRESH.has(o.key));
- const tiles=`<div class="rtiles">${items.map(o=>`<button class="rtile${o.key&&RFRESH.has(o.key)?' isnew':''}" data-rexp="${id}"><small>${o.flag?o.flag+' ':''}${esc(o.short||o.name)}</small><b class="num">${o.val}</b><span>${o.chgShort||''}</span>${o.next?`<em>Next in ${cdEl(o.next)}</em>`:''}</button>`).join('')}</div>`;
+ const tiles=`<div class="rtiles">${items.map(o=>`<button class="rtile${o.key&&RFRESH.has(o.key)?' isnew':''}" data-rexp="${id}"><small>${o.flag?o.flag+' ':''}${esc(o.short||o.name)}${o.fk?lateTag(o.fk):''}</small><b class="num">${o.val}</b><span>${o.chgShort||''}</span>${o.next?`<em>Next in ${cdEl(o.next)}</em>`:''}</button>`).join('')}</div>`;
  return `<div class="card hreg" id="${id}"><div class="hh"><span class="fl">${icon}</span><h3>${esc(title)}</h3>${nw?'<span class="newtag">New</span>':''}${id==='rfx'?'<span class="rlive">Live</span>':''}</div>${why?`<div class="why">${why}</div>`:''}
   ${open?rowsHtml:tiles}${extra}${rowsHtml?`<button class="morebtn" data-rexp="${id}" aria-expanded="${open}">${open?'Show less':'Details · charts and sources'}<span class="ch">▾</span></button>`:''}</div>`;
 }
@@ -231,17 +231,17 @@ function renderRates(){
  const next=`<div class="subh" style="margin-top:4px">Next to change</div><div class="rev">${ev.slice(0,6).map(([t,l,j])=>`<button data-jump="${j}"><small>${esc(l)}</small><b>${new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</b>${cdEl(t)}</button>`).join('')}</div>`;
  // yields
  const yI=d.yields.map(y=>{const lv=RLIVE[y.id],v=lv&&Date.now()-lv.at<15*60e3?lv.price:y.value,ch=v-(y.w1??v);RSER[y.id]=y.series;
-  return {id:y.id,name:y.name,short:y.name.replace(' gilt','').replace('Euro area','Euro'),val:rp(v),chg:`<b class="${rcls(ch)}">${bps(ch)}</b> in a week`,chgShort:`<b class="${rcls(ch)}">${bps(ch)}</b> 1w`,trend:v-(y.m1??v),live:!!lv,sub:y.y1!=null?`${bps(v-y.y1)} on a year`:'',detail:`<b>${esc(y.name)} government bond yield</b><br>${lv?'Live price, with the official close of '+rp(y.value)+' on '+rdate(y.date):'Official close on '+rdate(y.date)} · ${esc(y.src)}<br>A year ago ${rp(y.y1)}, a month ago ${rp(y.m1)}.`};});
+  return {id:y.id,fk:'r:yields:'+y.id,name:y.name,short:y.name.replace(' gilt','').replace('Euro area','Euro'),val:rp(v),chg:`<b class="${rcls(ch)}">${bps(ch)}</b> in a week`,chgShort:`<b class="${rcls(ch)}">${bps(ch)}</b> 1w`,trend:v-(y.m1??v),live:!!lv,sub:y.y1!=null?`${bps(v-y.y1)} on a year`:'',detail:`<b>${esc(y.name)} government bond yield</b><br>${lv?'Live price, with the official close of '+rp(y.value)+' on '+rdate(y.date):'Official close on '+rdate(y.date)} · ${esc(y.src)}<br>A year ago ${rp(y.y1)}, a month ago ${rp(y.m1)}.`};});
  const cv=d.curve?`<div class="rcurve"><span>US 2s10s curve</span><b class="num">${d.curve.us>0?'+':''}${d.curve.us.toFixed(2)} pts</b><em>${d.curve.us<0?'Inverted: often a recession warning':'Normal: long rates above short'}</em></div>`:'';
  // mortgages
  const mI=d.mortgages.map(m=>{const ch=m.prev!=null?m.value-m.prev:0,per=m.freq.startsWith('Weekly')?'w/w':'m/m';RSER[m.id]=m.series;
-  return {id:m.id,key:'mort:'+m.id,flag:m.flag,name:m.name.replace(/^(US|UK) /,''),short:m.name.replace(/^(US|UK) /,'').replace(' (75% LTV)',''),val:rp(m.value),chg:m.prev!=null?`<b class="${rcls(ch)}">${bps(ch)}</b> ${per}`:'',chgShort:m.prev!=null?`<b class="${rcls(ch)}">${bps(ch)}</b> ${per}`:'',trend:m.value-(m.y1??m.value),next:m.next,sub:m.freq,
+  return {id:m.id,key:'mort:'+m.id,fk:'r:mortgages:'+m.id,flag:m.flag,name:m.name.replace(/^(US|UK) /,''),short:m.name.replace(/^(US|UK) /,'').replace(' (75% LTV)',''),val:rp(m.value),chg:m.prev!=null?`<b class="${rcls(ch)}">${bps(ch)}</b> ${per}`:'',chgShort:m.prev!=null?`<b class="${rcls(ch)}">${bps(ch)}</b> ${per}`:'',trend:m.value-(m.y1??m.value),next:m.next,sub:m.freq,
    detail:`<b>${esc(m.name)}</b><br>${m.id.startsWith('IUMBV')?rmonth(m.date):'Week to '+rdate(m.date)} · ${esc(m.src)} · ${esc(m.freq)}${m.next?'<br>Next figure '+rwhen(m.next):''}<br>A year ago ${rp(m.y1)}.`};});
  // inflation
  const iI=(d.inflation||[]).map(i=>{const ch=i.prev!=null?i.value-i.prev:0;RSER[i.id]=i.series;
   const stale=i.est?'<br><i>Estimated: BLS published no yearly rate for this month because no prices were collected a year earlier (2025 shutdown). The year-ago level is taken as the average of the months either side, as BLS suggests.</i>':'';
   const nm=(n=>n.charAt(0).toUpperCase()+n.slice(1))(i.name.replace(/^(US|UK) /,''));
-  return {id:i.id,key:'infl:'+i.id,flag:i.flag,name:nm,short:nm.replace(' (CPI)',''),val:(i.est?'≈':'')+rp(i.value,1),chg:i.prev!=null?`<b class="${rcls(ch)}">${ch>0?'+':ch<0?'−':''}${Math.abs(ch).toFixed(1)} pts</b> · target 2%`:'',chgShort:`${rmonth(i.date).split(' ')[0]}`,trend:ch,next:i.next,sub:i.freq||'',
+  return {id:i.id,key:'infl:'+i.id,fk:'r:inflation:'+i.id,flag:i.flag,name:nm,short:nm.replace(' (CPI)',''),val:(i.est?'≈':'')+rp(i.value,1),chg:i.prev!=null?`<b class="${rcls(ch)}">${ch>0?'+':ch<0?'−':''}${Math.abs(ch).toFixed(1)} pts</b> · target 2%`:'',chgShort:`${rmonth(i.date).split(' ')[0]}`,trend:ch,next:i.next,sub:i.freq||'',
    detail:`<b>${esc(i.name)}</b>, 12-month rate<br>${rmonth(i.date)} · ${esc(i.src)}${i.next?'<br>Next figure '+rwhen(i.next):''}${stale}`};});
  // currencies
  const FX=[['gbpusd','🇬🇧🇺🇸 Pound in dollars','£ in $',4],['eurusd','🇪🇺🇺🇸 Euro in dollars','€ in $',4],['eurgbp','🇪🇺🇬🇧 Euro in pounds','€ in £',4],['dxy','🇺🇸 Dollar index','Dollar index',2]];

@@ -104,6 +104,7 @@ async function dtccDay(ymd) {
   } finally { fs.rmSync(f, { force: true }); }
 }
 import { appendHistory, mergeHistory, updateStatus, keepMissing, SOURCE_NAMES } from '../lib/history.mjs';
+import { freshness } from '../lib/freshness.mjs';
 
 const dir = process.argv[2] || 'data-branch';
 fs.mkdirSync(dir, { recursive: true });
@@ -125,14 +126,18 @@ const call = async (fn, url, remotePath) => {
   const r = await fn(new Request(url)); return r.json();
 };
 
-// FAST=1: the quick pass run between full refreshes (rates, odds and today's CDS trades only)
-const FAST = process.env.FAST === '1';
+// FAST=1: the quick pass run between full refreshes (rates, odds, news and today's CDS trades only)
+// ONLY=job,job: a targeted pass run by the release watcher (scripts/watch.mjs) around a publication time
+const ONLY = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
+const FAST = process.env.FAST === '1' || !!ONLY;
+const QUICK_JOBS = ['rates', 'news', 'cds'];
+const run = (job) => (ONLY ? ONLY.has(job) : !FAST || QUICK_JOBS.includes(job));
 const hist = read('history.json', {});
 const newsKeys = [];
 const errors = {};
 const t0 = Date.now();
 
-if (!FAST) {
+if (run('health')) {
 // health: built without history, history extended, then merged back in
 try {
   const h = await call(health, 'https://watchdawg.local/?nohist=1', '/.netlify/functions/health?nohist=1');
@@ -150,6 +155,8 @@ try {
   Object.assign(errors, h.errors || {});
   console.log(`health ok, ${added} new history points, errors: ${JSON.stringify(h.errors)}`);
 } catch (e) { errors.health = String(e.message || e); console.error('health failed', e); }
+}
+if (run('maps')) {
 
 // maps one at a time (Land Registry rate-limits bursts)
 for (const a of ['uk', 'ni', 'us', 'ie', 'med']) {
@@ -159,16 +166,18 @@ for (const a of ['uk', 'ni', 'us', 'ie', 'med']) {
     write(`housemap-${a}.json`, m);
   } catch (e) { errors[`map:${a}`] = String(e.message || e); }
 }
+}
+if (run('nowcast')) {
 try { const n = await call(nowcast, 'https://watchdawg.local/', '/.netlify/functions/nowcast'); if (n.error) throw new Error(n.error); write('nowcast.json', n); }
 catch (e) { errors.nowcast = String(e.message || e); }
 
 }
 
 // rates and money: central banks, Fed futures, yields, mortgages, inflation
-try {
+if (run('rates')) try {
   // US CPI (BLS) only when a release is due or the copy is over 8 hours old: its keyless API allows ~25 calls a day
   const prevR = read('rates.json', null), pUs = (prevR?.inflation || []).filter((i) => i.id === 'uscpi' || i.id === 'uscore');
-  const blsDue = !pUs.length || !prevR.blsAt || Date.now() - Date.parse(prevR.blsAt) > (process.env.BLS_KEY ? 2 : 8) * 3600e3 || pUs.some((i) => i.next && Date.parse(i.next) < Date.now());
+  const blsDue = !pUs.length || !prevR.blsAt || Date.now() - Date.parse(prevR.blsAt) > (process.env.BLS_KEY ? 2 : 8) * 3600e3 || pUs.some((i) => i.next && Date.parse(i.next) < Date.now()) || process.env.BLS_FORCE === '1';
   const q = blsDue ? '' : '?nobls=1';
   // with a BLS key here, rates are built on this machine so the key is used (the live site may not have it)
   const r = await call(rates, 'https://watchdawg.local/' + q, process.env.BLS_KEY ? null : '/.netlify/functions/rates' + q);
@@ -183,10 +192,10 @@ try {
 } catch (e) { errors['rates:all'] = String(e.message || e); }
 
 // AI credit risk: 5-year CDS levels quoted in the news (app feed + a Google News search per company)
-try {
+if (run('news') || run('cds')) try {
   const found = [], seen = new Set();
   const take = (p, title) => { for (const f of extractCds(title)) { const k = f.id + f.bp + p.time.slice(0, 13); if (seen.has(k)) continue; seen.add(k); found.push({ ...f, date: p.time, title, link: p.link, source: p.source || p.src }); } };
-  const feed = await call(news, 'https://watchdawg.local/', '/.netlify/functions/news').catch(() => ({ items: [] }));
+  const feed = run('news') ? await call(news, 'https://watchdawg.local/', '/.netlify/functions/news').catch(() => ({ items: [] })) : { items: [] };
   // a week of stories for the News tab (every pass, so fast Telegram channels don't slip past between runs)
   if (feed.items?.length) {
     const a = mergeArchive(read('news-archive.json', null), feed.items); write('news-archive.json', a);
@@ -237,17 +246,17 @@ try {
   if (!prevCds?.backfilled) cds.backfilled = new Date().toISOString();
   // traded levels from DTCC's public swap tape: one file per day; the last few days are re-read each run (late
   // reports), and the past year is filled in a chunk per run so no single run takes long
-  try {
+  if (run('cds')) try {
     const days = read('cds-trades.json', {}); // raw daily prints, kept apart so the app's file stays small
     const want = [];
-    for (let i = 0; i < 380; i++) { const d = new Date(Date.now() - i * 864e5); if (d.getUTCDay() % 6 === 0) continue; const ymd = d.toISOString().slice(0, 10); if (i < 4 || !(ymd in days)) want.push(ymd); }
+    for (let i = 0; i < 380; i++) { const d = new Date(Date.now() - i * 864e5); if (d.getUTCDay() % 6 === 0) continue; const ymd = d.toISOString().slice(0, 10); if (i < 4 || !(ymd in days) || (i < 130 && !days[ymd]?._t)) want.push(ymd); } // _t: read with other maturities kept
     const todo = want.slice(0, FAST ? 2 : 30);
     let got = 0;
     for (let i = 0; i < todo.length; i += 5) {
       await Promise.all(todo.slice(i, i + 5).map(async (ymd) => {
         try {
           const rows = await dtccDay(ymd);
-          if (rows) { days[ymd] = printsFrom(rows); got++; } else if (Date.now() - Date.parse(ymd) > 4 * 864e5) days[ymd] = {}; // holiday: no file
+          if (rows) { days[ymd] = printsFrom(rows); got++; } else if (Date.now() - Date.parse(ymd) > 4 * 864e5) days[ymd] = { _t: 1 }; // holiday: no file
         } catch (e) { console.warn(`DTCC ${ymd}: ${e.message}`); }
       }));
     }
@@ -265,7 +274,7 @@ try {
 // earnings dates and results for the tracked stocks (Twelve Data, the app's own key): about 100 of the
 // day's 800 credits, so only the first full refresh after 06:00 and 18:00 UTC
 const prevEarn = read('earnings.json', null);
-const earnDue = !FAST && (!prevEarn || ((prevEarn.stocks || []).length < 5 && !!process.env.FINNHUB_KEY) || Date.now() - Date.parse(prevEarn.updated) > 11 * 3600e3);
+const earnDue = (ONLY ? ONLY.has('earnings') : !FAST) && (!!ONLY || !prevEarn || ((prevEarn.stocks || []).length < 5 && !!process.env.FINNHUB_KEY) || Date.now() - Date.parse(prevEarn.updated) > 11 * 3600e3);
 if (earnDue) {
   try {
     const list = await earnings(process.env.TD_KEY || TD_DEFAULT_KEY, process.env.FINNHUB_KEY);
@@ -277,7 +286,7 @@ if (earnDue) {
 }
 // EIA weekly crude inventories for Big events. EIA's API answers repeat queries from a stale cache and fresh ones
 // slowly (up to a minute), so: full refreshes only, a generous timeout, and only a newer week replaces the saved one
-const eiaPrev = read('eia.json', null), eiaDue = !FAST && process.env.EIA_KEY;
+const eiaPrev = read('eia.json', null), eiaDue = run('eia') && !!process.env.EIA_KEY;
 if (eiaDue) {
   try {
     const u = `https://api.eia.gov/v2/petroleum/stoc/wstk/data/?api_key=${encodeURIComponent(process.env.EIA_KEY)}&frequency=weekly&data[0]=value&facets[series][]=WCESTUS1&sort[0][column]=period&sort[0][direction]=desc&offset=0&length=5`;
@@ -288,7 +297,7 @@ if (eiaDue) {
   } catch (e) { errors.eia = String(e.message || e); }
 }
 // recession radar for the Rates tab: six FRED warning signals (daily to monthly data, so full refreshes only)
-const radarDue = !FAST && !!process.env.FRED_KEY;
+const radarDue = run('radar') && !!process.env.FRED_KEY;
 if (radarDue) {
   try { const r = await fetchRadar(process.env.FRED_KEY); write('radar.json', r); console.log(`radar: ${r.score} ${r.label}, ${r.signals.map((x) => `${x.id} ${x.score}`).join(', ')}`); }
   catch (e) { errors.radar = String(e.message || e); }
@@ -299,22 +308,23 @@ if (radarDue) {
   catch (e) { errors.liquidity = String(e.message || e); }
 }
 // stablecoin supply (DefiLlama, no key) for Macro → Risk, with bitcoin alongside; full refreshes only (daily data)
-if (!FAST) {
+if (run('stables')) {
   try { const btc = await yahooDaily('BTC-USD').catch(() => []), S = await fetchStables(btc); write('stablecoins.json', S); console.log(`stablecoins: $${S.total}bn, 30d ${S.d30}, ${S.trend}`); }
   catch (e) { errors.stablecoins = String(e.message || e); }
 }
 // big tech's AI spending (quarterly capex as filed with the SEC, via Finnhub) for Health → AI bubble; every 6 hours is plenty
-const capPrev = read('capex.json', null), capDue = !FAST && !!process.env.FINNHUB_KEY && (!capPrev || capPrev.v !== 3 || Date.now() - Date.parse(capPrev.updated) > 6 * 3600e3);
+const capPrev = read('capex.json', null), capDue = run('capex') && !!process.env.FINNHUB_KEY && (!capPrev || capPrev.v !== 3 || Date.now() - Date.parse(capPrev.updated) > 6 * 3600e3);
 if (capDue) {
   try { const C = await fetchCapex(process.env.FINNHUB_KEY); write('capex.json', C); console.log(`capex: ${C.latest} $${C.latestTotal}bn, y/y ${C.yoy}%, 12m $${C.ttm}bn${C.missing ? ' (missing ' + C.missing.join(', ') + ')' : ''}`); }
   catch (e) { errors.capex = String(e.message || e); }
 }
 // each asset's normal daily move, for unusual-move flags on Markets (daily data, full refreshes)
 let VOLD = null;
-if (!FAST) { try { VOLD = await fetchVol(); write('vol.json', VOLD); } catch (e) { errors.vol = String(e.message || e); } }
+if (run('vol')) { try { VOLD = await fetchVol(); write('vol.json', VOLD); } catch (e) { errors.vol = String(e.message || e); } }
+else VOLD = read('vol.json', null);
 // Gemini's plain-English layer (brief, takeaways, release explainers, unusual moves): full refreshes, at most
 // every 50 minutes, one call
-const aiPrev = read('ai.json', null), aiDue = !FAST && !!process.env.GEMINI_KEY && (!aiPrev || Date.now() - Date.parse(aiPrev.updated) > 50 * 60e3);
+const aiPrev = read('ai.json', null), aiDue = run('ai') && !!process.env.GEMINI_KEY && (!aiPrev || Date.now() - Date.parse(aiPrev.updated) > (ONLY ? 10 : 50) * 60e3);
 if (aiDue) {
   try {
     const inp = await aiInputs(VOLD);
@@ -328,7 +338,7 @@ if (aiDue) {
     }
   } catch (e) { errors.gemini = String(e.message || e); console.warn('ai:', e.message); }
 }
-if (!FAST) write('history.json', hist);
+if (run('health')) write('history.json', hist);
 // release dates that are typed in by hand: warn (through the source checks) when a list is about to run out
 const schedKeys = [];
 for (const [k, list] of Object.entries({ 'schedule:us_releases': SCHEDULE.map((e) => e.date), 'schedule:health': HEALTH.map((e) => e.date), 'schedule:fomc': FOMC, 'schedule:mpc': MPC, 'schedule:ecb': ECBM, 'schedule:us_cpi': US_CPI, 'schedule:ea_hicp': EA_HICP })) {
@@ -339,7 +349,22 @@ for (const [k, list] of Object.entries({ 'schedule:us_releases': SCHEDULE.map((e
 // the data branch is only read through raw GitHub links: tell Vercel never to deploy it (each deploy counts
 // towards the free plan's 100 a day)
 fs.writeFileSync(path.join(dir, 'vercel.json'), JSON.stringify({ git: { deploymentEnabled: false } }));
-const status = updateStatus(read('status.json', {}), errors, [...Object.keys(SOURCE_NAMES), ...newsKeys, ...schedKeys].filter((k) => (!FAST || /^(rates:|cds)/.test(k)) && (k !== 'earnings' || earnDue) && (k !== 'eia' || eiaDue) && (!['radar', 'liquidity'].includes(k) || radarDue) && (k !== 'stablecoins' || !FAST) && (k !== 'capex' || capDue) && (k !== 'vol' || !FAST) && (k !== 'gemini' || aiDue)));
+// only the sources this pass actually tried are marked working or failing
+const JOB_OF = { nowcast: 'nowcast', earnings: 'earnings', eia: 'eia', radar: 'radar', liquidity: 'radar', stablecoins: 'stables', capex: 'capex', vol: 'vol', gemini: 'ai' };
+const jobOf = (k) => k.startsWith('rates:') ? 'rates' : k.startsWith('cds') ? 'cds' : k.startsWith('news:') ? 'news' : k.startsWith('map:') ? 'maps' : JOB_OF[k] || 'health';
+const tried = (k) => (k.startsWith('schedule:') ? !FAST : run(jobOf(k))) && (k !== 'earnings' || earnDue) && (k !== 'eia' || eiaDue) && (!['radar', 'liquidity'].includes(k) || radarDue) && (k !== 'capex' || capDue) && (k !== 'gemini' || aiDue);
+const prevStatus = read('status.json', {});
+const status = updateStatus(prevStatus, errors, [...Object.keys(SOURCE_NAMES), ...newsKeys, ...schedKeys].filter(tried));
+// freshness: is each figure as recent as its publisher's rhythm says it should be (see lib/freshness.mjs)
+try {
+  const files = Object.fromEntries(['health', 'rates', 'cds', 'eia', 'radar', 'liquidity', 'stablecoins', 'capex', 'earnings'].map((f) => [f, read(f + '.json', null)]));
+  const { track, fresh } = freshness(files, prevStatus.track || {}, Date.now());
+  status.track = track; status.fresh = fresh;
+  const late = Object.entries(fresh).filter(([, v]) => v.state === 'late');
+  if (late.length) console.log(`overdue: ${late.map(([k, v]) => `${k} (${v.date})`).join(', ')}`);
+} catch (e) { console.warn('freshness:', e.message); status.track = prevStatus.track; status.fresh = prevStatus.fresh; }
+// what the release watcher is looking out for (written by scripts/watch.mjs)
+status.watch = read('watch.json', null);
 status.seconds = Math.round((Date.now() - t0) / 1000);
 write('status.json', status);
 const down = Object.entries(status.sources).filter(([, v]) => !v.ok);

@@ -5,12 +5,29 @@
 | What | How often | Where |
 |---|---|---|
 | Full refresh (Health, maps, nowcast, rates, CDS, source checks) | Every scheduled GitHub run (cron `7,37 * * * *`; GitHub usually starts one every 60–90 min) | `.github/workflows/refresh.yml` → `scripts/refresh.mjs` |
-| Quick pass (rates, Polymarket/futures odds, today's DTCC CDS trades) | Every 15 min inside each scheduled run (3 passes), so gaps between GitHub runs are covered | same workflow, `FAST=1` |
+| Quick pass (rates, Polymarket/futures odds, news, today's DTCC CDS trades) | Every 10 min after each full refresh, run by the release watcher | `scripts/watch.mjs` → `scripts/pass.sh`, `FAST=1` |
+| Release checks (targeted passes) | Every 2–5 min around each publication time until the new figure appears (see below) | `scripts/watch.mjs`, `lib/releases.mjs`, `ONLY=job,job` |
 | Crypto, metals | Every 30 s in the app | CoinGecko, gold-api (browser) |
 | Stocks, yields, FX | Every 60–120 s in the app; Twelve Data during US hours through `/api/td` (one shared call per 5-min slot) | `quotes`, `td` functions |
 | News | Every 2 min (edge-cached 90 s) | `news` function |
 | Release actuals (CPI, jobs, PCE, GDP) | After a release: every 2 min for 30 min, then every 10 min for up to 6 h; only the late agency is asked | `actuals` function |
 | Rates after a decision/release | Live refetch every 2 min for 4 h, shared 2-min cache slot; BLS only if US CPI is due | `rates` function |
+
+### Release-aware schedule
+
+`lib/releases.mjs` knows when each figure is published and which refresh job fetches it:
+
+- **Exact dates**: Fed/BoE/ECB decisions (rates, every 2 min for 25 min), US CPI (rates with BLS forced, every 2 min), euro flash HICP (every 3 min for an hour), BoE mortgage approvals and the UK HPI from the housing calendar (health), the jobs report (recession radar), plus `next` times in the data itself (Freddie Mac on Thursdays, UK CPI). Big US releases and central-bank decisions also get the AI notes rewritten 12 min later.
+- **Weekly slots**: jobless claims (Thu 8:30 ET) and the Fed balance sheet (Thu 4:30 pm ET) for the radar and liquidity tracker; EIA crude (Wed 10:30 ET).
+- **Overdue figures**: anything the freshness check marks due or late that has a usual time of day (HMRC, CSO, ECB mortgage rates, Land Registry, ONS rents, BoE, FHFA, EIA, Fed H.4.1) is checked at that time every weekday until it turns up.
+
+A window ends early once the figure's fingerprint (date and value) changes. The watcher normally stops 50 min after the run starts, but stays on (to 2 h 45 max; job timeout 3 h) while a window opens in the next 90 min, because GitHub may not start the next run in time. Manual runs can do the same with the `watch` input. `watch.json` records what's being watched and what was picked up (Health → sources shows it).
+
+### Freshness (overdue figures)
+
+`lib/freshness.mjs` gives every figure an expected rhythm: an age limit (e.g. HMRC sales 95 days from the start of the month they cover, BoE 100, UK HPI 115, FHFA 125, daily market data 3 missing weekdays) or, where the data names its next release (CPI, Freddie Mac), "late if that time passed 3 h ago and nothing new arrived". `status.json` keeps `track` (when each figure last changed) and `fresh` (ok / due / late). The app tags late figures **Overdue** and lists them under Health → sources. If a publisher changes its timetable and a figure is flagged wrongly, adjust its limit in `H_RULES` / `R_RULES`.
+
+CDS: names that trade only 2- or 4-year protection on a day (CoreWeave often does) get a 5-year level from those trades scaled by the company's own recent 5-year/other ratio (needs two days with both in the last 6 months); the app notes "from 2-year trades".
 
 All `/api/*` answers are edge-cached on Vercel (check with the Probe workflow: `head:/.netlify/functions/<name>`).
 
@@ -37,7 +54,7 @@ All `/api/*` answers are edge-cached on Vercel (check with the Probe workflow: `
 
 ## Source checks and alerts
 
-`status.json` (data branch) records every source each run: Health, Rates, CDS, each news feed (`news:*`, flagged when it returns nothing) and the hand-kept date lists (`schedule:*`, flagged 40 days before they run out). The Health tab shows a source as failing only after 24 h, so brief outages don't alarm.
+`status.json` (data branch) records every source each run (and, separately, whether each figure is overdue; see Freshness above): Health, Rates, CDS, each news feed (`news:*`, flagged when it returns nothing) and the hand-kept date lists (`schedule:*`, flagged 40 days before they run out). The Health tab shows a source as failing only after 24 h, so brief outages don't alarm.
 
 ## Hand-kept lists to top up
 

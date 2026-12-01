@@ -8,6 +8,10 @@ on:
         description: Quick pass only (rates, odds, today's CDS trades)
         type: boolean
         default: false
+      watch:
+        description: After the full refresh, keep watching for releases (as scheduled runs do)
+        type: boolean
+        default: false
 concurrency:
   group: refresh
   cancel-in-progress: false
@@ -16,7 +20,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,8 +45,9 @@ jobs:
         run: |
           git fetch origin data --depth=1 && git worktree add data-branch origin/data && (cd data-branch && git switch -c data) \
             || (git worktree add --detach data-branch && cd data-branch && git switch --orphan data && git rm -rfq . || true)
-      # one full refresh, then quick passes (rates, odds, today's CDS trades) every 15 minutes until the next run
-      # is due: GitHub often starts scheduled runs an hour or more apart, so this keeps the figures fresh anyway
+      # one full refresh, then the release watcher (scripts/watch.mjs): quick passes every 10 minutes, and checks
+      # every 2-5 minutes around each publication time so new figures show within minutes. GitHub often starts
+      # scheduled runs an hour or more apart, so the watcher stays on while a release is due soon.
       - name: Refresh
         env:
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
@@ -52,14 +57,7 @@ jobs:
           EIA_KEY: ${{ secrets.EIA_KEY }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
         run: |
-          # FinBERT reads the new headlines, then the mood is recomputed with them (skipped quietly if it fails)
-          score() { timeout 600 python3 scripts/finbert.py data-branch && node scripts/mood.mjs data-branch || echo "finbert skipped"; }
-          save() {
-            (cd data-branch && git config user.name "watchdawg-bot" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com" \
-              && git add -A && { git diff --cached --quiet || { git commit -qm "Data refresh $(date -u +%FT%TZ)$1" && git push -q origin data; }; })
-          }
-          if [ "${{ inputs.fast }}" = "true" ]; then FAST=1 node scripts/refresh.mjs data-branch; score; save " (quick)"; exit 0; fi
-          node scripts/refresh.mjs data-branch; score; save ""
-          if [ "${{ github.event_name }}" = "schedule" ]; then
-            for i in 1 2 3; do sleep 840; FAST=1 node scripts/refresh.mjs data-branch || true; score; save " (quick)"; done
-          fi
+          export JOB_START=$(date +%s)
+          if [ "${{ inputs.fast }}" = "true" ]; then FAST=1 bash scripts/pass.sh " (quick)"; exit 0; fi
+          bash scripts/pass.sh ""
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.watch }}" = "true" ]; then node scripts/watch.mjs data-branch; fi
