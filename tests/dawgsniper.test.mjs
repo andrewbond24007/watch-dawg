@@ -112,3 +112,23 @@ test('normalize tolerates missing, odd and extra fields', () => {
   assert.deepEqual(d.metrics, [['a', 1.2346], ['b', 'x'], ['d', '—']]);
   assert.equal(U.normalize({ mode: 'yolo' }).mode, null);
 });
+
+test("normalises the bot's actual /overview shape (open, trades, leaderboard object, chain pause flags)", () => {
+  const d = U.normalize({
+    mode: 'paper', uptimeSec: 60,
+    chains: [{ chain: 'solana', executor: 'paper', manualPause: true, killSwitchPaused: false }, { chain: 'base', executor: 'paper', manualPause: false, killSwitchPaused: true }],
+    open: [{ chain: 'solana', token: 'Mint1', strategy: 'survivor', mode: 'paper', entryPriceUsd: 0.001, priceUsd: 0.0012, pnlPct: 20, ageSec: 300, remainingFrac: 1 }],
+    pnl: { today: { solana: 0.1 }, d7: { solana: 0.5 } },
+    leaderboard: { real7d: [{ strategy: 'survivor', trades: 4, winRatePct: 50, expectancyPct: 3, profitFactor: 1.4, label: 'too early' }],
+                   shadow7d: [{ strategy: 'momentum', trades: 31, winRatePct: 40, expectancyPct: 5, profitFactor: 1.6, label: 'proven' }] },
+    trades: [{ chain: 'solana', token: 'Mint2', strategy: 'survivor', mode: 'paper', openedAt: 1000, closedAt: 2000, pnlPct: -10 }],
+    decisions: [{ ts: 1, chain: 'solana', token: 'Mint3', action: 'reject', reason: 'REJECT liquidity' }],
+  });
+  assert.equal(d.positions.length, 1);
+  assert.equal(d.positions[0].pnlPct, 20);
+  assert.deepEqual(d.chains.map((c) => [c.paused, c.kill]), [[true, false], [false, true]]);
+  assert.deepEqual(d.board.map((b) => [b.strategy, b.split]), [['survivor', 'real'], ['momentum', 'shadow']]);
+  assert.equal(d.trades[0].ts, 2000);
+  assert.equal(d.trades[0].side, 'sell');
+  assert.equal(d.decisions.length, 1);
+});

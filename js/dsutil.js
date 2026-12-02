@@ -80,6 +80,12 @@ const DSU=(()=>{
  }
 
  /* make the API reply safe to render: fixed shapes, missing fields become null, odd types are dropped */
+ /* leaderboard: array of rows with .split, or the bot's {shadow7d:[...], real7d:[...]} object */
+ function boardRows(lb){
+  if(Array.isArray(lb))return lb;
+  const o=obj(lb);
+  return [...arr(o.real7d).map(r=>({...obj(r),split:'real'})),...arr(o.shadow7d).map(r=>({...obj(r),split:'shadow'}))];
+ }
  function normalize(j){
   const o=obj(j),pnl=obj(o.pnl);
   const perChain=x=>Object.entries(obj(x)).map(([k,v])=>[str(k,40),num(v)]).filter(([k])=>k);
@@ -87,15 +93,15 @@ const DSU=(()=>{
   return {
    mode:/^(paper|live)$/i.test(str(o.mode))?str(o.mode).toLowerCase():null,
    uptimeSec:num(o.uptimeSec),
-   chains:arr(o.chains).map(ks).map(c=>({chain:str(c.chain,40),executor:str(c.executor,60),paused:c.paused===true,
-    kill:obj(c.killSwitch).tripped===true,killUntil:obj(c.killSwitch).until??null})).filter(c=>c.chain),
-   positions:arr(o.openPositions).map(ks).map(p=>({chain:str(p.chain,40),token:str(p.token,100),strategy:str(p.strategy,60),mode:str(p.mode,10).toLowerCase(),
+   chains:arr(o.chains).map(ks).map(c=>({chain:str(c.chain,40),executor:str(c.executor,60),paused:c.paused===true||c.manualPause===true,
+    kill:obj(c.killSwitch).tripped===true||c.killSwitchPaused===true,killUntil:obj(c.killSwitch).until??obj(c.killSwitch).pausedUntil??null})).filter(c=>c.chain),
+   positions:arr(o.openPositions??o.open).map(ks).map(p=>({chain:str(p.chain,40),token:str(p.token,100),strategy:str(p.strategy,60),mode:str(p.mode,10).toLowerCase(),
     entry:num(p.entryPriceUsd),price:num(p.priceUsd),pnlPct:num(p.pnlPct),ageSec:num(p.ageSec),remaining:num(p.remainingFrac)})),
    pnlToday:perChain(pnl.today),pnl7d:perChain(pnl.d7),
-   board:arr(o.leaderboard).map(ks).map(b=>({strategy:str(b.strategy,60),split:str(b.split,10).toLowerCase()==='shadow'?'shadow':'real',trades:num(b.trades),
+   board:boardRows(o.leaderboard).map(ks).map(b=>({strategy:str(b.strategy,60),split:str(b.split,10).toLowerCase()==='shadow'?'shadow':'real',trades:num(b.trades),
     win:num(b.winRatePct),exp:num(b.expectancyPct),pf:num(b.profitFactor),label:str(b.label,20).toLowerCase()})),
-   trades:arr(o.recentTrades).map(ks).map(t=>({ts:t.ts??null,chain:str(t.chain,40),token:str(t.token,100),side:str(t.side,10).toLowerCase(),
-    strategy:str(t.strategy,60),pnlPct:num(t.pnlPct),tx:str(t.txHash,120)})),
+   trades:arr(o.recentTrades??o.trades).map(ks).map(t=>({ts:t.ts??t.closedAt??t.openedAt??null,chain:str(t.chain,40),token:str(t.token,100),
+    side:str(t.side??(t.closedAt!=null?'sell':''),10).toLowerCase(),strategy:str(t.strategy,60),pnlPct:num(t.pnlPct),tx:str(t.txHash,120)})),
    decisions:arr(o.decisions).map(ks).map(d=>({ts:d.ts??null,chain:str(d.chain,40),token:str(d.token,100),action:str(d.action,30),reason:str(d.reason,300)})),
    metrics:Object.entries(obj(o.metrics)).filter(([,v])=>v==null||['number','string','boolean'].includes(typeof v)).slice(0,30).map(([k,v])=>[str(k,60),v==null?DASH:typeof v==='number'?(Number.isFinite(v)?+v.toFixed(4):DASH):str(v,80)])
   };
