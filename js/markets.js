@@ -56,7 +56,6 @@ async function loadCrypto(){
  try{await fromCoinGecko(ids);}
  catch(e){try{await fromBinance();}catch(e2){$('updated').textContent='Feed unreachable';$('pulse').classList.add('stale');$('blocked').hidden=false;return;}}
  $('blocked').hidden=true;lastOk=Date.now();fresh();renderRecap();
- if(activeTab==='park')syncPark();
 }
 function fresh(){
  if(!lastOk)return;const s=Math.round((Date.now()-lastOk)/1000);
@@ -86,7 +85,7 @@ async function loadFng(){
  }catch(e){}
 }
 
-/* ---------- Twelve Data quotes (dog park) ---------- */
+/* ---------- Twelve Data quotes ---------- */
 let qBusy=false,qRetryAt=0,liveMetal={},metalAt=0;
 function usOpen(){const {ymd,mins}=etParts(new Date());return isTradingDay(ymd)&&mins>=570&&mins<closeMin(ymd);}
 // time slot shared by every device: a 5-minute slot while Wall Street is open, otherwise the last session's close
@@ -110,8 +109,8 @@ async function loadQuotes(force){
  if(qBusy||now<qRetryAt)return;
  const fhDone=fhOn&&await loadFinnhubStocks();
  const syms=[...new Set([...W.stocks,...W.metals].map(x=>x.q).filter(Boolean))].filter(q=>!(fhDone&&/^[A-Z.]{1,6}$/.test(q))).sort();
- if(!syms.length){renderKeyStatus();updateMetalsLive();renderRecap();if(activeTab==='park')syncPark();return;}
- if(b===qBucket&&syms.every(k=>quotes[k])){if(fhDone){renderRecap();if(activeTab==='park')syncPark();}renderKeyStatus();return;}
+ if(!syms.length){renderKeyStatus();updateMetalsLive();renderRecap();return;}
+ if(b===qBucket&&syms.every(k=>quotes[k])){if(fhDone){renderRecap();}renderKeyStatus();return;}
  qBusy=true;
  try{
   const k=tdKey&&tdKey!==DEFAULT_TD_KEY?'&k='+encodeURIComponent(tdKey):'';
@@ -125,7 +124,7 @@ async function loadQuotes(force){
    qStatus=lim?'Twelve Data’s limit was hit, using Yahoo prices for now':!ok?'No prices came back. Check the key':miss.length?'Not covered on the free plan: '+miss.join(', '):'';}
  }catch(e){qStatus='Couldn’t reach Twelve Data. Using Yahoo prices';qRetryAt=Date.now()+65e3;}
  qBusy=false;
- renderKeyStatus();updateMetalsLive();renderRecap();if(activeTab==='park')syncPark();
+ renderKeyStatus();updateMetalsLive();renderRecap();
  if(syms.some(tdStale))loadYahoo();
 }
 /* extended hours (pre-market / after hours) for US stocks, from Yahoo via the site's quotes helper.
@@ -142,7 +141,7 @@ async function loadExtended(force){
   for(const k of syms){const v=j[k];if(!v||v.error)continue;if(v.ext)extQ[k]={...v.ext,close:v.price};else delete extQ[k];}
   store.set('wd.ext',extQ);
  }catch(e){}
- renderExt();if(activeTab==='park')syncPark();
+ renderExt();
 }
 // shown only while the regular session is shut, and only for trades in the last 4 days
 function extFor(it){if(!it||usOpen())return null;const e=extQ[it.y];if(!e||e.chg==null||Date.now()/1000-e.time>4*86400)return null;return e;}
@@ -155,7 +154,7 @@ async function loadMetalsLive(){
  const list=W.metals.filter(m=>metalCode(m.q));if(!list.length)return;
  const res=await Promise.all(list.map(async m=>{try{const j=await fetch('https://api.gold-api.com/price/'+metalCode(m.q)).then(r=>r.json());return [m.q,+j.price];}catch(e){return [m.q,null];}}));
  let any=false;res.forEach(([q,price])=>{if(price){liveMetal[q]={...(liveMetal[q]||{}),price,at:Date.now()};any=true;}});
- if(any){metalAt=Date.now();updateMetalsLive();renderRecap();if(activeTab==='park')syncPark();}
+ if(any){metalAt=Date.now();updateMetalsLive();renderRecap();}
 }
 function updateMetalsLive(){for(const q in liveMetal){const p=quotes[q]?.prev;liveMetal[q].pct=p&&liveMetal[q].price?(liveMetal[q].price/p-1)*100:null;}}
 function pctFor(it){const q=it.q,l=liveMetal[q];if(q&&l&&l.pct!=null&&Date.now()-l.at<10*60e3)return l.pct;const y=yq[it.y];if(q&&quotes[q]&&!tdStale(q))return quotes[q].pct;if(y&&y.pct!=null)return y.pct;return q&&quotes[q]?quotes[q].pct:null;}
@@ -166,22 +165,12 @@ async function loadYahoo(){
  if(!syms.length||location.protocol==='file:')return;
  try{const j=await fetch('/.netlify/functions/quotes?s='+encodeURIComponent(syms.join(','))).then(r=>r.json());
   let any=false;for(const k in j){if(j[k]&&j[k].pct!=null){yq[k]=j[k];any=true;}}
-  if(any){yAt=Date.now();store.set('wd.yq',yq);renderRecap();if(activeTab==='park')syncPark();}
+  if(any){yAt=Date.now();store.set('wd.yq',yq);renderRecap();}
  }catch(e){}
-}
-function ago(t){if(!t)return 'not yet';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+'h ago';}
-function renderParkStatus(){
- const el=$('parkStatus');if(!el)return;
- const open=usOpen();
- const parts=[`<span><b>Crypto</b> live, ${ago(lastOk)}</span>`];
- if(W.metals.length)parts.push(`<span><b>Metals</b> ${metalAt&&Object.values(liveMetal).some(x=>x.pct!=null)?'gold live, '+ago(metalAt)+'; others every 2 min':'every 2 min, '+ago(yAt||quotesAt)}</span>`);
- if(W.stocks.length)parts.push(`<span><b>Stocks</b> ${!tdKey?'need a data key':open?'market open, '+ago(quotesAt)+', every 5 min':'Wall Street closed, showing the last session’s move ('+ago(quotesAt)+')'}</span>`);
- if(qStatus)parts.push(`<span class="bad">${esc(qStatus)}</span>`);
- el.innerHTML=parts.join('');
 }
 function renderKeyStatus(){
  const el=$('tdStatus');if(!el)return;
- if(!tdKey){el.className='status';el.textContent='No key saved. Stocks and metals show as sleeping dogs in the Dog park.';return;}
+ if(!tdKey){el.className='status';el.textContent='No key saved. Stock and metal moves may be missing.';return;}
  const ago=quotesAt?Math.round((Date.now()-quotesAt)/60000):null;
  el.className='status'+(qStatus&&!quotesAt?' bad':'');
  el.textContent=(qStatus?qStatus+'. ':'')+(ago!=null?`Updated ${ago<1?'just now':ago+' min ago'}.`:'Not loaded yet.');
@@ -259,12 +248,45 @@ const tvCrypto=c=>c.tv||('BINANCE:'+c.s.toUpperCase()+'USDT');
 function tapePrice(o){if(o.item.kind==='crypto'){const d=cryptoData[o.item.id];return d&&d.price!=null?money(d.price):'';}
  if(o.item.kind==='stock'){const q=o.item.q&&quotes[o.item.q],y=yq[o.item.y];const p=q&&!tdStale(o.item.q)?q.price:y?.price??q?.price;return p!=null&&!/^(S&P|NDX)/.test(o.label)?'$'+(+p).toFixed(2):'';}
  return '';}
-function tapeItems(){return parkItems().map(o=>`<button class="tk" data-k="${esc(o.key)}"><b>${esc(o.label)}</b><span class="tp num">${tapePrice(o)}</span><em class="${o.pct>0?'upt':o.pct<0?'dnt':''}">${o.pct==null?'—':(o.pct>0?'▲':o.pct<0?'▼':'')+Math.abs(o.pct).toFixed(2)+'%'}</em></button>`).join('');}
-function buildTape(){const t=$('tape');const html=tapeItems();t.innerHTML=`<div class="track" style="--dur:${Math.max(24,parkItems().length*4.5)}s"><div class="run">${html}</div><div class="run" aria-hidden="true">${html}</div></div>`;}
-function renderTape(){const t=$('tape');if(!t.querySelector('.track')){buildTape();return;}const m=Object.fromEntries(parkItems().map(o=>[o.key,o]));
+function tapeItems(){return watchItems().map(o=>`<button class="tk" data-k="${esc(o.key)}"><b>${esc(o.label)}</b><span class="tp num">${tapePrice(o)}</span><em class="${o.pct>0?'upt':o.pct<0?'dnt':''}">${o.pct==null?'—':(o.pct>0?'▲':o.pct<0?'▼':'')+Math.abs(o.pct).toFixed(2)+'%'}</em></button>`).join('');}
+function buildTape(){const t=$('tape');const html=tapeItems();t.innerHTML=`<div class="track" style="--dur:${Math.max(24,watchItems().length*4.5)}s"><div class="run">${html}</div><div class="run" aria-hidden="true">${html}</div></div>`;}
+function renderTape(){const t=$('tape');if(!t.querySelector('.track')){buildTape();return;}const m=Object.fromEntries(watchItems().map(o=>[o.key,o]));
  t.querySelectorAll('.tk').forEach(b=>{const o=m[b.dataset.k];if(!o)return;const em=b.querySelector('em'),tp=b.querySelector('.tp');const txt=o.pct==null?'—':(o.pct>0?'▲':o.pct<0?'▼':'')+Math.abs(o.pct).toFixed(2)+'%',cls=o.pct>0?'upt':o.pct<0?'dnt':'';if(em.textContent!==txt)em.textContent=txt;em.className=cls;const pr=tapePrice(o);if(tp.textContent!==pr)tp.textContent=pr;});}
-$('tape').addEventListener('click',e=>{const b=e.target.closest('.tk');if(!b)return;const o=parkItems().find(x=>x.key===b.dataset.k);if(o){buzz();openChart(o.item);}});
+$('tape').addEventListener('click',e=>{const b=e.target.closest('.tk');if(!b)return;const o=watchItems().find(x=>x.key===b.dataset.k);if(o){buzz();openChart(o.item);}});
 $('range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.r===range)return;
  range=b.dataset.r;[...$('range').children].forEach(x=>x.classList.toggle('on',x===b));buildStocks();buildMetals();});
 
 let fngNow=null;
+
+/* ---------- every asset on the watchlist with its latest move (ticker tape, unusual moves) ---------- */
+function watchItems(){
+ const o=[];
+ W.crypto.forEach(c=>{const d=cryptoData[c.id];o.push({key:'c:'+c.id,label:c.s,name:c.n,pct:d?d.pct:null,c:c.c,item:{kind:'crypto',...c}});});
+ W.stocks.forEach(s=>{o.push({key:'s:'+s.sym,label:s.tk,name:s.name,pct:pctFor(s),c:s.c,item:{kind:'stock',...s}});});
+ W.metals.forEach(m=>{o.push({key:'m:'+m.sym,label:m.n,name:m.n,pct:pctFor(m),c:m.c,item:{kind:'metal',...m}});});
+ return o;
+}
+
+/* unusual moves: today's move against the asset's normal daily move (90-day volatility, saved by the refresh) */
+let VOL={sd:{},at:0};
+async function loadVol(){if(Date.now()-VOL.at<60*60e3)return;VOL.at=Date.now();try{const j=await fetch('/data/vol.json?t='+Math.floor(Date.now()/36e5)).then(r=>r.ok?r.json():null);if(j&&j.sd){VOL.sd=j.sd;renderRecap();}}catch(e){VOL.at=0;}}
+function ySym(it){if(it.kind==='crypto')return (it.s||'')+'-USD';if(it.kind==='metal')return it.y||'';if(it.tk==='S&P 500')return '^GSPC';if(it.tk==='NDX')return '^NDX';return it.y||it.q||it.tk||'';}
+// how many "normal days" today's move is; without a baseline (new listings, custom assets) a fixed guess of a
+// normal day is used: 2% for stocks and metals, 4% for crypto, and no "× normal" figure is shown
+const hasBase=i=>!!VOL.sd[ySym(i.item)];
+function zOf(i){if(i.pct==null)return 0;const sd=VOL.sd[ySym(i.item)]||(i.item.kind==='crypto'?4:2);return Math.abs(i.pct)/sd;}
+const zTxt=i=>hasBase(i)?`${zOf(i).toFixed(1)}× normal`:'unusual';
+const isUnusual=i=>zOf(i)>=2&&Math.abs(i.pct)>=.5;
+function renderRecap(){if(typeof renderTape==="function")renderTape();if(typeof renderCompact==="function")renderCompact();
+ const el=$('recap');if(!el)return;loadVol();loadAI();
+ const big=watchItems().filter(isUnusual).sort((a,b)=>zOf(b)-zOf(a)).slice(0,3);
+ renderRecap.top=big[0]?.item||null;
+ if(!big.length){el.hidden=true;return;}
+ el.hidden=false;
+ const p1=v=>(v>0?'+':'−')+Math.abs(v).toFixed(1)+'%';
+ // the likeliest reason for the most unusual one, from the news it's mentioned in
+ let why='';const am=aiOk()&&big.map(i=>(AIX.d.movers||[]).find(m=>m.sym===ySym(i.item))).find(Boolean);
+ if(am){const t=am.text.length>110?am.text.slice(0,107)+'…':am.text;why=`<span class="rwhy">✨ ${esc(t)}</span>`;}else try{const r=pickReason(whyFor(big[0].item).direct);if(r){const t=calm(splitTag(r.text).body.split('\n')[0]);why=`<span class="rwhy">${esc(big[0].label)}: ${esc(t.length>90?t.slice(0,87)+'…':t)}</span>`;}}catch(e){}
+ el.innerHTML=`<span class="rl">Unusual moves</span><span class="rcs">${big.map(i=>`<span class="rc">${esc(i.label)} <b class="${i.pct>0?'up':'down'}">${p1(i.pct)}</b><small>${zTxt(i)}</small></span>`).join(' ')}</span><span class="rw">Why ›</span>${why}`;
+}
+window.addEventListener('wd-ai',()=>renderRecap());

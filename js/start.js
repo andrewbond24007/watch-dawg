@@ -8,11 +8,11 @@ setInterval(loadMetalsLive,30000);loadMetalsLive();
 setInterval(loadYahoo,120000);loadYahoo();
 setInterval(()=>loadExtended(),60000);loadExtended();
 loadNews();setInterval(()=>loadNews(),120000);setInterval(()=>{if(activeTab==='news'){loadCal();renderNewsTab();}},30000);
-setInterval(()=>{if(activeTab==='park')renderParkStatus();},15000);
 setInterval(()=>{if(activeTab==='health'){loadHealth();loadHealthNews();}},5*60e3);
+// DawgSniper: refreshes itself every 15s only while its tab is open and the page is visible (js/dawgsniper.js)
+setInterval(()=>{if(activeTab==='sniper')dsStamp();},5e3);document.addEventListener('visibilitychange',dsVisibility);
 setInterval(()=>{if(activeTab!=='health')loadHealth();},30*60e3);setTimeout(()=>{updateHealthDot();loadHealth();},4000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')loadHealth();});
-$('parkRefresh').addEventListener('click',async e=>{const b=e.currentTarget;b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin');buzz();await Promise.all([loadCrypto(),loadMetalsLive(),loadQuotes(true),loadYahoo(),loadExtended(true)]);syncPark();toast('Prices refreshed');});
 setInterval(()=>{clock();fresh();},1000);
 loadStatus();setInterval(loadStatus,5*60e3);
 

@@ -89,47 +89,43 @@
     </footer>
   </div>
 
-  <!-- DOG PARK -->
-  <div class="view" id="v-park">
+  <!-- DAWGSNIPER: read-only overview of the memecoin bot, from its own API on the VPS (js/dawgsniper.js) -->
+  <div class="view" id="v-sniper">
     <section style="margin-top:16px">
-      <div class="sh"><h2>Dog park</h2><button class="iconbtn" id="parkRefresh" aria-label="Refresh prices"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button></div>
-      <div class="pstatus" id="parkStatus"></div>
-      <div class="park" id="park" aria-label="Bubble map of 24 hour changes"></div>
-      <div class="parkkey"><span>Gaining: good boys. The bigger the gain, the bigger the dog, the waggier the tail, and a halo past +3%.</span><span style="text-align:right">Falling: bad dogs. The bigger the fall, the bigger and meaner the dog, with horns past −3%.</span></div>
-      <div id="parkNotice"></div>
-      <div class="card movers" id="movers"></div>
-      <p class="hint" style="margin-top:12px;line-height:1.5">Crypto is the last 24 hours, every 30 seconds. Metals are live spot prices against the previous close, every 30 seconds. Stocks are the latest session against the previous close from Twelve Data: every 5 minutes while Wall Street is open, hourly when it’s shut (they don’t move overnight). The Markets tab has the live overnight futures.</p>
+      <div class="sh"><h2>DawgSniper</h2>
+        <div style="display:flex;gap:8px">
+          <button class="iconbtn" id="dsRefresh" aria-label="Refresh bot data"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+          <button class="iconbtn" id="dsGear" aria-label="Bot connection settings" aria-expanded="false" aria-controls="dsSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        </div>
+      </div>
+      <div class="pstatus" id="dsStatus"></div>
+      <div class="card ds-set" id="dsSettings" hidden>
+        <h3>Bot connection</h3>
+        <p class="hint">The address of your bot’s API and its read-only token. Both are saved only on this device (browser storage), and the token is sent only to this address.</p>
+        <div class="field">
+          <input id="dsBase" type="url" inputmode="url" placeholder="https://your-vps.example.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Bot API address">
+          <input id="dsToken" type="password" placeholder="Bearer token" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Bot API token">
+          <div class="ds-btns"><button class="btn" id="dsSave">Save</button><button class="btn ghost" id="dsTest">Test connection</button><button class="btn ghost" id="dsClear">Clear</button></div>
+        </div>
+        <div class="status" id="dsSetStatus" role="status"></div>
+      </div>
+      <div id="dsDemo"></div>
+      <div id="dsErr" aria-live="polite"></div>
+      <div id="dsHead"></div>
+      <div id="dsBody">
+        <div class="hsub"><div class="day">Profit and loss</div><span class="hint">in each chain’s own coin</span></div>
+        <div class="ds-pnl" id="dsPnl"></div>
+        <div class="hsub"><div class="day">Open positions</div><span class="hint" id="dsPosN"></span></div>
+        <div class="card ds-list" id="dsPos"></div>
+        <div class="hsub"><div class="day">Strategies</div><div class="seg" id="dsSplit" role="group" aria-label="Real or shadow trades"><button data-s="real" class="on">Real</button><button data-s="shadow">Shadow</button></div></div>
+        <div class="card ds-list" id="dsLb"></div>
+        <div class="hsub"><div class="day">Recent trades</div></div>
+        <div class="card ds-list" id="dsTrades"></div>
+        <details class="how" id="dsDecWrap"><summary>Recent decisions <span id="dsDecN"></span></summary><div id="dsDec"></div></details>
+        <details class="how" id="dsMetWrap" hidden><summary>Bot metrics</summary><dl class="ds-met" id="dsMet"></dl></details>
+      </div>
+      <p class="hint" style="margin-top:12px;line-height:1.5">Read-only: this tab can’t place, change or stop trades. Shadow strategies are tracked on paper next to the real ones. “Too early” means too few trades to judge yet. Expectancy is the average result per trade.</p>
     </section>
-  </div>
-
-  <!-- DOG PARK GATE: plays on the first visit each day -->
-  <div class="pgate" id="pgate" hidden>
-    <svg class="pg-scene" viewBox="0 0 360 640" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="pgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="pg-s1"/><stop offset="1" class="pg-s2"/></linearGradient>
-        <pattern id="pgGrass" width="46" height="10" patternUnits="userSpaceOnUse"><rect width="23" height="10" class="pg-g1"/><rect x="23" width="23" height="10" class="pg-g2"/></pattern>
-      </defs>
-      <rect width="360" height="640" fill="url(#pgSky)"/>
-      <g class="pg-stars"><circle cx="40" cy="60" r="1.4"/><circle cx="96" cy="120" r="1"/><circle cx="150" cy="44" r="1.6"/><circle cx="214" cy="96" r="1"/><circle cx="300" cy="58" r="1.3"/><circle cx="330" cy="150" r="1"/><circle cx="70" cy="190" r="1.1"/><circle cx="250" cy="180" r="1.2"/><circle cx="180" cy="150" r="0.9"/><circle cx="120" cy="230" r="1"/></g>
-      <g class="pg-sun"><circle cx="282" cy="118" r="46" class="pg-glow"/><circle cx="282" cy="118" r="30"/></g>
-      <g class="pg-moon"><circle cx="284" cy="112" r="24"/><circle cx="296" cy="104" r="22" class="pg-bite"/></g>
-      <g class="pg-clouds"><g class="pg-c1"><ellipse cx="80" cy="130" rx="44" ry="18"/><ellipse cx="108" cy="116" rx="30" ry="20"/><ellipse cx="56" cy="122" rx="24" ry="14"/></g><g class="pg-c2"><ellipse cx="250" cy="200" rx="52" ry="18"/><ellipse cx="226" cy="188" rx="28" ry="18"/><ellipse cx="276" cy="186" rx="30" ry="20"/></g></g>
-      <path d="M0 392 Q60 360 120 380 T240 372 T360 380 V640 H0Z" class="pg-hill"/>
-      <g class="pg-trees"><circle cx="30" cy="378" r="26"/><circle cx="66" cy="370" r="22"/><circle cx="300" cy="372" r="24"/><circle cx="336" cy="380" r="26"/><circle cx="270" cy="384" r="18"/></g>
-      <rect y="396" width="360" height="244" fill="url(#pgGrass)" transform="translate(0 0)"/>
-      <path d="M180 640 L150 452 H210 Z" class="pg-path"/>
-      <g class="pg-fence"><rect x="0" y="414" width="118" height="5" rx="2"/><rect x="0" y="432" width="118" height="5" rx="2"/><rect x="242" y="414" width="118" height="5" rx="2"/><rect x="242" y="432" width="118" height="5" rx="2"/>
-        <rect x="8" y="404" width="7" height="46" rx="2"/><rect x="36" y="404" width="7" height="46" rx="2"/><rect x="64" y="404" width="7" height="46" rx="2"/><rect x="92" y="404" width="7" height="46" rx="2"/><rect x="262" y="404" width="7" height="46" rx="2"/><rect x="290" y="404" width="7" height="46" rx="2"/><rect x="318" y="404" width="7" height="46" rx="2"/><rect x="346" y="404" width="7" height="46" rx="2"/></g>
-      <g class="pg-arch"><rect x="104" y="300" width="20" height="156" rx="3"/><rect x="236" y="300" width="20" height="156" rx="3"/><rect x="100" y="292" width="28" height="12" rx="3"/><rect x="232" y="292" width="28" height="12" rx="3"/>
-        <path d="M112 300 Q180 250 248 300" class="pg-archline"/><rect x="120" y="262" width="120" height="30" rx="7" class="pg-sign"/><text x="180" y="283" text-anchor="middle" class="pg-signt">DOG PARK</text>
-        <circle cx="114" cy="288" r="5" class="pg-lamp"/><circle cx="246" cy="288" r="5" class="pg-lamp"/></g>
-      <g class="pg-rain"></g>
-    </svg>
-    <div class="pg-gates" aria-hidden="true"><div class="pg-leaf l"></div><div class="pg-leaf r"></div></div>
-    <div class="pg-flash" aria-hidden="true"></div>
-    <div class="pg-ui">
-      <button class="pg-enter" id="pgEnter"><span>ENTER THE</span>DOG PARK</button>
-    </div>
   </div>
 
   <!-- MARKET HEALTH -->
@@ -179,7 +175,7 @@
 
 <nav class="tabbar" role="tablist">
   <button class="tab" role="tab" data-tab="markets" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h5v5"/></svg>Markets</button>
-  <button class="tab" role="tab" data-tab="park" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="7" cy="9" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="17" cy="9" r="2"/><path d="M12 12c-3.5 0-6 3.4-6 5.6 0 1.6 1.4 2.4 3 2.1 1.4-.3 2-.7 3-.7s1.6.4 3 .7c1.6.3 3-.5 3-2.1 0-2.2-2.5-5.6-6-5.6z"/></svg>Dog park</button>
+  <button class="tab" role="tab" data-tab="sniper" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/></svg>DawgSniper</button>
   <button class="tab" role="tab" data-tab="health" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.6 12 20 12 20z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>Health</button>
   <button class="tab" role="tab" data-tab="rates" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V10M10 21V10M14 21V10M19 21V10"/><path d="M2.5 9 12 3l9.5 6z"/></svg>Macro</button>
   <button class="tab" role="tab" data-tab="news" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>News</button>
@@ -201,17 +197,6 @@
   </div>
 </div>
 
-<!-- edit sheet -->
-<div class="sheet" id="dogSheet" hidden>
-  <button class="scrim" data-close aria-label="Close"></button>
-  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="dogTitle">
-    <div class="grab"></div>
-    <div class="phead"><h2 id="dogTitle">Dog</h2><button class="close" data-close aria-label="Close">✕</button></div>
-    <div class="dogstage" id="dogStage"></div>
-    <button class="dogchart" id="dogChart">Open chart and candles ›</button>
-    <div id="dogPosts"></div>
-  </div>
-</div>
 <div class="sheet" id="mapSheet" hidden>
   <button class="scrim" data-close aria-label="Close"></button>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
@@ -225,6 +210,7 @@
     <p class="hint" id="mapSrc" style="margin-top:10px;line-height:1.5"></p>
   </div>
 </div>
+<!-- edit sheet -->
 <div class="sheet" id="editSheet" hidden>
   <button class="scrim" data-close aria-label="Close"></button>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="edTitle">
@@ -234,7 +220,7 @@
     <div class="card" id="edList" style="margin-top:12px"></div>
     <div id="edAdd"></div>
     <h3 style="margin-top:28px">Stock and metal data</h3>
-    <div class="hint" style="line-height:1.5">Your Twelve Data key powers the Dog park for stocks and metals. The free plan covers up to 8 stocks and metals.</div>
+    <div class="hint" style="line-height:1.5">Your Twelve Data key powers live stock and metal moves. The free plan covers up to 8 stocks and metals.</div>
     <div class="field"><input id="tdKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Twelve Data key"><button class="btn" id="tdSave">Save key</button></div>
     <div class="status" id="tdStatus"></div>
     <h3 style="margin-top:28px">Start over</h3>
@@ -248,9 +234,10 @@
 <script src="/js/markets.js" defer></script>
 <script src="/js/news.js" defer></script>
 <script src="/js/charts.js" defer></script>
-<script src="/js/dogpark.js" defer></script>
 <script src="/js/health.js" defer></script>
 <script src="/js/rates.js" defer></script>
+<script src="/js/dsutil.js" defer></script>
+<script src="/js/dawgsniper.js" defer></script>
 <script src="/js/ui.js" defer></script>
 <script src="/js/clock.js" defer></script>
 <script src="/js/start.js" defer></script>

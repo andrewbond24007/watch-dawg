@@ -1,5 +1,6 @@
 /* ---------- tabs ---------- */
-$('recap').addEventListener('click',()=>{store.set('wd.gate',gateDay());switchTab('park');setTimeout(()=>$('movers').scrollIntoView({behavior:'smooth',block:'start'}),350);});
+// unusual-moves banner: opens the chart and latest news of the most unusual mover
+$('recap').addEventListener('click',()=>{const it=renderRecap.top;if(it){buzz();openChart(it);}});
 document.querySelector('.tabbar').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)switchTab(b.dataset.tab);});
 function switchTab(name){
  if(name===activeTab)return window.scrollTo({top:0,behavior:'smooth'});
@@ -11,8 +12,7 @@ function switchTab(name){
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='v-'+name));
  window.scrollTo(0,0);
  if(name==='news'){renderNewsTab();loadCal();loadNews();clearNewsDot();}
- if(name==='park'){maybeGate();requestAnimationFrame(syncPark);loadQuotes();}
- else{const g=$('pgate');if(g&&!g.hidden&&!g.classList.contains('open')){g.hidden=true;document.body.style.overflow='';}}
+ if(name==='sniper')dsShow();else dsHide();
  if(name==='rates'){rMarkSeen();renderRates();loadRates();loadRatesLive();}
  if(name==='health'){renderHealth();loadHealth();loadCal();loadHealthNews();}
 }
@@ -83,7 +83,6 @@ function changed(kind,msg){
  if(kind==='stocks')buildStocks();
  if(kind==='metals')buildMetals();
  clearTimeout(changed.t);changed.t=setTimeout(()=>{buildTape();if(kind!=='crypto'){loadQuotes(true);loadYahoo();}},800);
- if(activeTab==='park')syncPark();
 }
 $('tdSave').addEventListener('click',()=>{tdKey=$('tdKey').value.trim();store.set('wd.tdkey',tdKey);quotesAt=0;toast(tdKey?'Key saved':'Key removed');loadQuotes(true);});
 $('resetBtn').addEventListener('click',()=>{if(!confirm('Reset your watchlist to the original list?'))return;W=clone(DEFAULTS);saveW();renderEditor();buildCrypto();buildStocks();buildMetals();buildTape();loadCrypto();loadQuotes(true);toast('Watchlist reset');});
