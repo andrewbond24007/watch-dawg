@@ -13,7 +13,11 @@ const closeMin=ymd=>US_EARLY[ymd]?780:960;
 const sessionsFor=ymd=>{if(!isTradingDay(ymd))return [];const c=closeMin(ymd);return [[240,570,'--pre'],[570,c,'--reg'],[c,c===960?1200:1020,'--post']];};
 /* other US sessions, in New York minutes relative to a given day */
 const DOW=ymd=>ymdDow(ymd);
-function overnightFor(ymd){const w=DOW(ymd);return w>=0&&w<=4&&isTradingDay(ymdAdd(ymd,1))?[[1200,1440+240]]:[];}  // 8pm–4am ET, Sun–Thu nights before a trading day
+// Night session on Nasdaq and NYSE Arca (23/5 trading since Sun 6 Dec 2026): 9pm–4am ET, Sunday to Thursday nights
+// before a trading day, after a one-hour 8–9pm break; it runs straight into the 4am pre-market. Before then, the
+// overnight venues (Blue Ocean etc.) traded 8pm–4am.
+const NIGHT_FROM='2026-12-06';
+function overnightFor(ymd){const w=DOW(ymd);if(!(w>=0&&w<=4&&isTradingDay(ymdAdd(ymd,1))))return [];return [[ymd>=NIGHT_FROM?1260:1200,1440+240]];}
 // CME equity futures: Sun 6pm ET to Fri 5pm ET with a daily 5–6pm pause; shut all day on Christmas, New Year's Day and Good Friday,
 // shortened (to 1pm ET) on other US market holidays and to 1:15pm ET on early-close days
 const futShut=ymd=>/Christmas|New Year|Good Friday/.test(US_HOLIDAYS[ymd]||'');
@@ -53,7 +57,8 @@ function clock(){
  let state,cd,open=false;
  if(trading&&mins>=570&&mins<close){open=true;state=early?'Wall Street is open · closes early today':'Wall Street is open';cd=`Closes in ${fmtDur(close-mins)}`;}
  else{
-  state=trading&&mins>=240&&mins<570?'Pre-market':trading&&mins>=close&&mins<postEnd?'After hours':why?`Wall Street is ${why.charAt(0).toLowerCase()+why.slice(1)}`:'Wall Street is closed';
+  const nightNext=overnightFor(ymd).find(([a])=>a>mins); // tonight's night session hasn't started yet
+  state=trading&&mins>=240&&mins<570?'Pre-market':trading&&mins>=close&&mins<postEnd?'After hours':ovn.open?'Night session · Nasdaq &amp; NYSE Arca':nightNext&&nightNext[0]-mins<=60?`Daily break · night session in ${fmtDur(nightNext[0]-mins)}`:why?`Wall Street is ${why.charAt(0).toLowerCase()+why.slice(1)}`:'Wall Street is closed';
   if(nx&&nx.ymd!==ymd)for(let k=ymdAdd(ymd,1);k<nx.ymd;k=ymdAdd(k,1))if(US_HOLIDAYS[k]){state+=` · closed ${new Date(k+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'})} for ${US_HOLIDAYS[k]}`;break;}
   cd=!nx?'':nx.add<=720?`Opens in ${fmtDur(nx.add)}`:`Opens ${whenLocal(nx.add)}`;}
  if(open&&US_HOLIDAYS[ymdAdd(ymd,1)])state+=` · closed tomorrow for ${US_HOLIDAYS[ymdAdd(ymd,1)]}`;
