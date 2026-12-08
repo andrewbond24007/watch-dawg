@@ -54,15 +54,23 @@ function clock(){
  const nx=nextOpen(ymd,mins),dow=ymdDow(ymd),postEnd=close===960?1200:1020,over=trading&&mins>=postEnd;
  const weekendAhead=nx&&[...Array(Math.max(0,Math.round((Date.parse(nx.ymd)-Date.parse(ymd))/864e5)-1))].some((_,i)=>[0,6].includes(ymdDow(ymdAdd(ymd,i+1))));
  const why=US_HOLIDAYS[ymd]?`Closed for ${US_HOLIDAYS[ymd]}`:(dow===0||dow===6||(over&&weekendAhead))?'Closed for the weekend':over?'Closed for the day':'';
- let state,cd,open=false;
- if(trading&&mins>=570&&mins<close){open=true;state=early?'Wall Street is open · closes early today':'Wall Street is open';cd=`Closes in ${fmtDur(close-mins)}`;}
+ // 23/5: Wall Street trades whenever any session is on (night 9pm–4am ET, then pre-market, core hours, after hours to
+ // 8pm); it only stops for the 8–9pm break, weekends and holidays
+ const allFor=k=>[...sessionsFor(k).map(([a,b])=>[a,b]),...overnightFor(k)],any=sessionStatus(allFor,ymd,mins);
+ const core=trading&&mins>=570&&mins<close,pre=trading&&mins>=240&&mins<570,post=trading&&mins>=close&&mins<postEnd;
+ const nightNext=overnightFor(ymd).find(([a])=>a>mins); // tonight's night session, if one follows
+ const at=add=>add<=720?`in ${fmtDur(add)}`:whenLocal(add);
+ let state,cd,open=any.open;
+ if(core){state=early?'Wall Street is open · core hours (early finish)':'Wall Street is open · core hours';cd=`Core hours end in ${fmtDur(close-mins)}`;}
+ else if(open){
+  state=`Wall Street is open · ${pre?'pre-market':post?'after hours':'night session'}`;
+  cd=post?(nightNext?`Break ${at(any.until)}, back ${whenLocal(nightNext[0]-mins)}`:`Closes ${at(any.until)}`):nx?`Core hours ${at(nx.add)}`:'';}
  else{
-  const nightNext=overnightFor(ymd).find(([a])=>a>mins); // tonight's night session hasn't started yet
-  state=trading&&mins>=240&&mins<570?'Pre-market':trading&&mins>=close&&mins<postEnd?'After hours':ovn.open?'Night session · Nasdaq &amp; NYSE Arca':nightNext&&nightNext[0]-mins<=60?`Daily break · night session in ${fmtDur(nightNext[0]-mins)}`:why?`Wall Street is ${why.charAt(0).toLowerCase()+why.slice(1)}`:'Wall Street is closed';
+  state=nightNext&&nightNext[0]-mins<=60?'Daily break · night session next':why?`Wall Street is ${why.charAt(0).toLowerCase()+why.slice(1)}`:'Wall Street is closed';
   if(nx&&nx.ymd!==ymd)for(let k=ymdAdd(ymd,1);k<nx.ymd;k=ymdAdd(k,1))if(US_HOLIDAYS[k]){state+=` · closed ${new Date(k+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'})} for ${US_HOLIDAYS[k]}`;break;}
-  cd=!nx?'':nx.add<=720?`Opens in ${fmtDur(nx.add)}`:`Opens ${whenLocal(nx.add)}`;}
+  cd=any.opensIn==null?'':`Reopens ${at(any.opensIn)}`;}
  if(open&&US_HOLIDAYS[ymdAdd(ymd,1)])state+=` · closed tomorrow for ${US_HOLIDAYS[ymdAdd(ymd,1)]}`;
- $('state').innerHTML=`<b>${state}</b>`;$('lamp').className='lamp'+(open?' open':'');
+ $('state').innerHTML=`<b>${state}</b>`;$('lamp').className='lamp'+(core?' open':open?' open ext':'');
  $('countdown').textContent=cd;
  // times printed on the bar where each session starts and ends (your local time); the live time sits on the 'now' line
  const pts=[];const addPts=(dd,segs)=>segs.forEach(([a,b])=>[a,b].forEach(x=>{if(x%1440===0)return;const p=x+off+dd*1440;if(p>20&&p<1420)pts.push(p);}));
@@ -73,7 +81,7 @@ function clock(){
  [...new Set(pts.map(Math.round))].sort((x,y)=>x-y).forEach(p=>{if(shown.some(q=>Math.abs(q-p)<130))return;shown.push(p);tk+=`<span style="left:${Math.min(95,Math.max(5,p/14.4))}%">${hm(p)}</span>`;});
  $('ticks').innerHTML=tk;
  $('ctime').textContent=now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
- const liveK={pre:trading&&mins>=240&&mins<570,reg:open,post:trading&&mins>=close&&mins<postEnd,night:ovn.open,fut:fut.open};
+ const liveK={reg:core,ext:open&&!core,fut:fut.open};
  if(document.querySelectorAll)document.querySelectorAll('#legend span').forEach(e=>e.classList.toggle('live',!!liveK[e.dataset.k]));
- $('futs').textContent=open?'':fut.open?(fut.until<=720?'Futures pause in '+fmtDur(fut.until):'Futures trading'):fut.opensIn==null?'Futures shut':fut.opensIn<=720?'Futures open in '+fmtDur(fut.opensIn):'Futures open '+whenLocal(fut.opensIn);
+ $('futs').textContent=core?'':fut.open?(fut.until<=720?'Futures pause in '+fmtDur(fut.until):'Futures trading'):fut.opensIn==null?'Futures shut':fut.opensIn<=720?'Futures open in '+fmtDur(fut.opensIn):'Futures open '+whenLocal(fut.opensIn);
 }
