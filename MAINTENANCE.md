@@ -23,6 +23,12 @@
 
 A window ends early once the figure's fingerprint (date and value) changes. The watcher normally stops 50 min after the run starts, but stays on (to 2 h 45 max; job timeout 3 h) while a window opens in the next 90 min, because GitHub may not start the next run in time. Manual runs can do the same with the `watch` input. `watch.json` records what's being watched and what was picked up (Health → sources shows it).
 
+### Rate decisions (within seconds)
+
+The daily rate series (NY Fed effective rate, BoE and ECB databases) only show a decision the next working day. `lib/decisions.mjs` reads the statement itself: the Fed press release `monetaryYYYYMMDDa.htm` (or the press feed), the BoE news feed title / Monetary Policy Summary, the ECB press feed's "Monetary policy decisions". The app calls `/rates?decision=fed|boe|ecb` every 5 s from a minute before each meeting (times from the rates data and the News timeline) until the decision is read, then updates the bank card and timeline and shows a banner. The full rates build also applies the statement for 3 days after a meeting, until the daily series catches up. If a bank changes its wording, adjust `parseFed` / `parseBoe` / `parseEcb` (tests in `tests/decisions.test.mjs`).
+
+US data releases on the timeline are now asked for every 15 s for the first 10 minutes, and results show as soon as they're out.
+
 ### Freshness (overdue figures)
 
 `lib/freshness.mjs` gives every figure an expected rhythm: an age limit (e.g. HMRC sales 95 days from the start of the month they cover, BoE 100, UK HPI 115, FHFA 125, daily market data 3 missing weekdays) or, where the data names its next release (CPI, Freddie Mac), "late if that time passed 3 h ago and nothing new arrived". `status.json` keeps `track` (when each figure last changed) and `fresh` (ok / due / late). The app tags late figures **Overdue** and lists them under Health → sources. If a publisher changes its timetable and a figure is flagged wrongly, adjust its limit in `H_RULES` / `R_RULES`.
