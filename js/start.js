@@ -23,3 +23,5 @@ setInterval(()=>{if(activeTab==='markets')renderTape();},10e3);
 const relTick=async()=>{if(!CAL.at||Date.now()-CAL.at>15*60e3){if(!CAL.busy){CAL.busy=true;try{const j=await fetch('/.netlify/functions/calendar').then(r=>r.json());if(Array.isArray(j.events)){CAL.events=j.events;CAL.at=Date.now();}}catch(e){}CAL.busy=false;}}loadActuals();};
 setTimeout(relTick,8000);setInterval(relTick,60e3);
 setInterval(()=>ratesDueCheck(),60e3);
+// rate decisions and big US releases: checked every 5 seconds while one is due (otherwise this does nothing)
+setInterval(()=>{decTick();if(typeof fastActuals==='function')fastActuals();},5e3);

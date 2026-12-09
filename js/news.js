@@ -204,17 +204,17 @@ function actualsFor(e){
 }
 async function loadActuals(){
  loadNowcast();const now=Date.now();
- const rel=CAL.events.filter(e=>e.country==='USD'&&ACT_MAP.some(([rx])=>rx.test(e.title))&&new Date(e.date)<now-60e3&&now-new Date(e.date)<12*864e5);
+ const rel=CAL.events.filter(e=>e.country==='USD'&&ACT_MAP.some(([rx])=>rx.test(e.title))&&new Date(e.date)<=now-5e3&&now-new Date(e.date)<12*864e5);
  if(!rel.length)return;
  // a figure due in the last 6 hours that hasn't shown up yet: ask again every 2 minutes (fresh, not the cached copy)
  const waiting=rel.filter(e=>now-new Date(e.date)<6*3600e3&&!actualsFor(e).length);
  // poll every 2 minutes for the first half hour after a release, then every 10; only the agency that's late is asked
- const fresh30=waiting.some(e=>now-new Date(e.date)<30*60e3),step=fresh30?120e3:600e3;
+ const fresh10=waiting.some(e=>now-new Date(e.date)<10*60e3),fresh30=waiting.some(e=>now-new Date(e.date)<30*60e3),step=fresh10?15e3:fresh30?60e3:600e3;
  const isBea=e=>/\bpce\b|\bgdp\b|personal (income|spending)/i.test(e.title);
  const only=waiting.length&&ACT.data&&!ACT.data.error?(waiting.every(isBea)?'bea':waiting.some(isBea)?'':'bls'):'';
  const key=rel.map(e=>e.date.slice(0,13)).sort().pop()+(waiting.length?'|'+Math.floor(now/step)+(only?'|'+only:''):'');
  if(ACT.key===key&&ACT.data&&!ACT.data.error&&now-ACT.at<60*60e3)return;
- if(ACT.key===key&&now-ACT.at<(waiting.length?step-20e3:10*60e3))return;
+ if(ACT.key===key&&now-ACT.at<(waiting.length?Math.max(step*0.8,step-20e3):10*60e3))return;
  try{const j=await fetch('/.netlify/functions/actuals?r='+encodeURIComponent(key)+(only?'&only='+only:'')).then(r=>r.json());
   // a one-agency answer keeps the other agency's figures from the last full one
   if(only&&ACT.data&&!ACT.data.error){for(const k in ACT.data)if(j[k]==null)j[k]=ACT.data[k];delete j.error;}
@@ -245,6 +245,9 @@ async function loadReactions(){
 }
 function aiRelease(e){if(!aiOk())return '';const r=(AIX.d.releases||[]).find(x=>x.title===e.title);return r?aiNote(r.text,'evai','ev:'+e.title):'';}
 function resultRows(e){
+ const db=decBankOf(e);if(db){const t=new Date(e.date).getTime(),d=decOf(db,t);if(!d)return '';const b=(RATES.data?.banks||[]).find(x=>x.id===db);
+  const nw=RFRESH.has('bank:'+db)&&Date.now()-t<6*3600e3;
+  return `<div class="evres${nw?' isnew':''}">${nw?'<span class="newtag">Just out</span>':''}<span>Decision <b>${esc(decText(db,d,b))}</b>${d.change!=null&&d.change!==0?` <i class="tg">${d.change>0?'Hike':'Cut'}</i>`:''}</span></div><div class="evsrc">From the ${esc(d.src||'statement')}</div>`+aiRelease(e);}
  if(e.result)return `<div class="evres"><span>Actual <b>${esc(e.result)}</b></span></div>`+aiRelease(e);
  if(e.earn){const x=e.earn;if(x.act==null)return '';const beat=x.est!=null?x.act>x.est?'Beat':x.act<x.est?'Miss':'In line':'';
   const c=x.cur||'$';return `<div class="evres"><span>EPS <b>${c}${x.act.toFixed(2)}</b>${x.est!=null?` vs ${c}${x.est.toFixed(2)} expected`:''}${beat?` <i class="tg">${beat}${x.surprise!=null&&beat!=='In line'?` ${x.surprise>0?'+':''}${x.surprise}%`:''}</i>`:''}</span></div>`+aiRelease(e);}
@@ -257,11 +260,11 @@ function resultRows(e){
 function evCard(e){
  const t=new Date(e.date).getTime(),now=Date.now(),d=t-now;
  const past=d<-15*60e3;let when='';
- if(d<=0&&!past)when='<small class="soon">Out now</small>';else if(past)when='<small>Released</small>';
+ if(d<=0&&!past)when=decBankOf(e)&&!decOf(decBankOf(e),t)?'<small class="soon">Due now · checking</small>':'<small class="soon">Out now</small>';else if(past)when='<small>Released</small>';
  else if(d<3600e3)when=`<small class="soon">in ${Math.max(1,Math.round(d/60e3))}m</small>`;else if(d<24*3600e3)when=`<small>in ${Math.round(d/3600e3)}h</small>`;
  const hint=e.hint||(HINTS.find(([rx])=>rx.test(e.title))||[])[1]||'';
  const tm=new Date(e.date).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
- const res=past?resultRows(e):'';
+ const res=d<=0?resultRows(e):''; // results show as soon as they're out
  return `<div class="ev${e.key?' key':''}${past?' past':''}${res?' res':''}">
   <div class="evt"><b class="num">${tm}</b>${when}</div>
   <div><div class="evh"><span class="fl">${FLAGS[e.country]||''}</span>${esc(e.country)}${e.key?'<span class="mm">Market mover</span>':''}${e.earn?'<span class="mm earn">Earnings</span>':''}</div>
@@ -434,3 +437,7 @@ function renderSymbolNews(it,fetched){
 }
 
 window.addEventListener('wd-ai',()=>{if(activeTab==='news')renderNewsTab();});
+
+/* in the first 10 minutes after a big US release that hasn't shown up yet, ask every 15 seconds (called every 5 seconds) */
+function fastActuals(){if(!CAL.events?.length)return;const now=Date.now();
+ if(CAL.events.some(e=>e.country==='USD'&&ACT_MAP.some(([rx])=>rx.test(e.title))&&now-new Date(e.date)>0&&now-new Date(e.date)<10*60e3&&!actualsFor(e).length))loadActuals();}

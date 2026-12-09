@@ -279,3 +279,42 @@ $('ratesRefresh').addEventListener('click',async e=>{const b=e.currentTarget;b.c
 $('ratesOv').addEventListener('click',e=>{const b=e.target.closest('button[data-rs]');if(!b||b.dataset.rs===rSec)return;rSec=b.dataset.rs;store.set('wd.rsec',rSec);buzz();renderRates();});
 
 window.addEventListener('wd-ai',()=>{if(activeTab==='rates')renderRates();});
+
+/* ---------- rate decisions as they happen ----------
+   The daily rate series only show a decision the next day, so from a minute before each meeting the app reads the
+   central bank's own statement (via /rates?decision=) every 5 seconds until it is out, then updates the bank card,
+   the News timeline and shows a banner. Runs from any tab. */
+const DEC={},DECASK={};
+const decBankOf=e=>/rate decision|bank rate|federal funds|refinancing|monetary policy/i.test(e.title)?{USD:'fed',GBP:'boe',EUR:'ecb'}[e.country]:null;
+// the meeting each bank is deciding at about now: [bank, meeting time] while the decision is still unknown
+function decPending(){const now=Date.now(),out=[];
+ for(const b of RATES.data?.banks||[]){const ts=[b.next,b.prevMeeting,...(b.meetings||[])].filter(Boolean).map(x=>[x,Date.parse(x)]).filter(([,t])=>t<=now+60e3&&now-t<45*60e3);
+  const m=ts.sort((a,b)=>a[1]-b[1]).pop();if(!m)continue;
+  if(decOf(b.id,m[1]))continue;out.push([b,m[0],m[1]]);}
+ return out;}
+// a decision for the meeting at time t, from this session's checks or the refreshed data
+function decOf(id,t){const x=DEC[id];if(x&&Math.abs(Date.parse(x.meeting)-t)<3600e3)return x.decision;
+ const b=(RATES.data?.banks||[]).find(y=>y.id===id),l=b?.lastDecision;return l&&Math.abs(Date.parse(l.at)-t)<3600e3?l:null;}
+function decText(id,d,b){const rate=d.lo!=null?`${d.lo.toFixed(2)}–${d.hi.toFixed(2)}%`:rp(d.value);
+ return d.change===0?`Held at ${rate}`:d.change==null?`Now ${rate}`:`${d.change>0?'Raised':'Cut'} ${Math.abs(d.change/100).toFixed(2)} pts to ${rate}`;}
+function applyDecision(b,meeting,d){
+ b.lastDecision={at:meeting,...d};
+ if(d.value!==b.value){b.value=d.value;if(d.lo!=null){b.lo=d.lo;b.hi=d.hi;}b.date=meeting.slice(0,10);
+  const t=Date.parse(meeting);if(!(b.decisions||[]).some(x=>Math.abs(Date.parse(x.date)-t)<10*864e5))(b.decisions||=[]).push({date:meeting.slice(0,10),value:d.value,change:d.change,...(d.lo!=null?{lo:d.lo}:{})});}
+ if(b.next&&Date.parse(b.next)<=Date.parse(meeting)+60e3)b.next=(b.meetings||[]).find(m=>Date.parse(m)>Date.parse(meeting)+60e3)||null;
+ RFRESH.add('bank:'+b.id);store.set('wd.rates',RATES.data);
+ toast(`${b.short} decision: ${decText(b.id,d,b)}`);
+ if(!(activeTab==='news'&&typeof newsMode!=='undefined'&&newsMode==='calendar')){const tab=document.querySelector('.tab[data-tab="news"]');if(tab&&!tab.querySelector('.ndot')){const i=document.createElement('i');i.className='ndot';tab.appendChild(i);}}
+ if(activeTab==='rates')renderRates();if(typeof renderNewsTab==='function')renderNewsTab();
+}
+async function decTick(){
+ if(!RATES.data){if(!RATES.busy&&!RATES.at)loadRates();return;}
+ const now=Date.now();
+ for(const [b,meeting,t] of decPending()){
+  if(now<t-60e3||(DECASK[b.id]&&now-DECASK[b.id]<5e3))continue;DECASK[b.id]=now;
+  const q=new URLSearchParams({decision:b.id,k:String(Math.floor(now/5e3))});if(b.lo!=null){q.set('lo',b.lo);q.set('hi',b.hi);}if(b.value!=null)q.set('v',b.value);
+  fetch('/.netlify/functions/rates?'+q).then(r=>r.json()).then(j=>{
+   if(!j||!j.decision||!j.meeting||Math.abs(Date.parse(j.meeting)-t)>3600e3||decOf(b.id,t))return;
+   DEC[b.id]={meeting:j.meeting,decision:j.decision};applyDecision(b,j.meeting,j.decision);}).catch(()=>{});
+ }
+}

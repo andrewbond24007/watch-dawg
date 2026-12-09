@@ -1,4 +1,5 @@
 import { freddieSeries } from '../../lib/freddie.mjs';
+import { readDecision, recentMeeting } from '../../lib/decisions.mjs';
 // WatchDawg rates and money: central-bank rates and their decision history, what futures
 // markets expect from the Fed, government bond yields, mortgage rates and inflation, each
 // with the date of its next scheduled update. All official sources, no API keys.
@@ -228,7 +229,21 @@ function decisions(series, lag = 0) {
 }
 const safe = async (p, errs, name) => { try { return await p; } catch (e) { errs.push(name + ': ' + String(e.message || e).slice(0, 80)); return null; } };
 
+const LISTS = () => ({ fed: FOMC, boe: MPC, ecb: ECBM });
+// ?decision=fed|boe|ecb&lo=&hi=&v=: just the decision from today's statement, for the app to ask every few seconds
+// around a meeting (cached at the edge for 5 seconds so many open apps cost one read)
+async function decisionOnly(u) {
+  const bank = u.searchParams.get('decision'), list = LISTS()[bank];
+  const head = { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=5', 'netlify-cdn-cache-control': 'public, s-maxage=5' };
+  if (!list) return new Response(JSON.stringify({ error: 'unknown bank' }), { status: 400, headers: head });
+  const m = recentMeeting(list, Date.now(), 60e3, 2 * 864e5);
+  const num = (k) => (u.searchParams.get(k) != null && u.searchParams.get(k) !== '' ? +u.searchParams.get(k) : undefined);
+  const d = m ? await readDecision(bank, Date.parse(m), { lo: num('lo'), hi: num('hi'), value: num('v') }).catch(() => null) : null;
+  return new Response(JSON.stringify({ bank, meeting: m, decision: d, checked: new Date().toISOString() }), { headers: head });
+}
+
 export default async (req) => {
+  { let u = null; try { u = new URL(req.url); } catch {} if (u?.searchParams.get('decision')) return decisionOnly(u); }
   const errs = [], now = Date.now();
   // BLS's keyless API allows about 25 calls a day, so the scheduled refresh skips it (?nobls=1) between releases
   const noBls = (() => { try { return new URL(req.url).searchParams.get('nobls') === '1'; } catch { return false; } })();
@@ -280,6 +295,19 @@ export default async (req) => {
   if (UKC?.series?.length) infl.push({ id: 'ukcpi', name: 'UK inflation (CPI)', flag: '🇬🇧', value: lastOf(UKC.series)[1], date: lastOf(UKC.series)[0], prev: UKC.series.at(-2)?.[1], series: UKC.series.slice(-36), next: UKC.next && Date.parse(UKC.next) > now ? UKC.next : null, src: 'ONS', target: 2 });
   if (EAC?.length) infl.push({ id: 'eahicp', name: 'Euro-area inflation', flag: '🇪🇺', value: lastOf(EAC)[1], date: lastOf(EAC)[0], prev: EAC.at(-2)?.[1], series: EAC.slice(-36), next: nextOf(EA_HICP), freq: 'Monthly, flash estimate at the start of the month', src: 'Eurostat via ECB', target: 2 });
   banks.forEach((b) => { if (PM[b.id]) b.poly = PM[b.id]; });
+  // decision day: the daily series only shows a new rate the next working day, so read the statement itself
+  await Promise.all(banks.map(async (b) => {
+    const m = recentMeeting(LISTS()[b.id] || [], now, 0, 3 * 864e5); if (!m) return;
+    b.prevMeeting = m; // the app keeps asking for this meeting's decision until it has it
+    const d = await readDecision(b.id, Date.parse(m), { lo: b.lo, hi: b.hi, value: b.value }).catch(() => null);
+    if (!d) return;
+    b.lastDecision = { at: m, ...d };
+    if (d.value !== b.value) { // the series hasn't caught up yet: show the decided rate now
+      b.value = d.value; if (d.lo != null) { b.lo = d.lo; b.hi = d.hi; } b.date = m.slice(0, 10); b.fromStatement = true;
+      const t = Date.parse(m);
+      if (!(b.decisions || []).some((x) => Math.abs(Date.parse(x.date) - t) < 10 * 864e5)) (b.decisions ||= []).push({ date: m.slice(0, 10), value: d.value, change: d.change, ...(d.lo != null ? { lo: d.lo } : {}) });
+    }
+  }));
   // real rate: policy rate minus inflation
   const realOf = { fed: 'uscpi', boe: 'ukcpi', ecb: 'eahicp' };
   banks.forEach((b) => { const i = infl.find((x) => x.id === realOf[b.id]); if (i) b.real = +((b.effective ?? b.value) - i.value).toFixed(2); });
