@@ -288,7 +288,8 @@ const DEC={},DECASK={};
 const decBankOf=e=>/rate decision|bank rate|federal funds|refinancing|monetary policy/i.test(e.title)?{USD:'fed',GBP:'boe',EUR:'ecb'}[e.country]:null;
 // the meeting each bank is deciding at about now: [bank, meeting time] while the decision is still unknown
 function decPending(){const now=Date.now(),out=[];
- for(const b of RATES.data?.banks||[]){const ts=[b.next,b.prevMeeting,...(b.meetings||[])].filter(Boolean).map(x=>[x,Date.parse(x)]).filter(([,t])=>t<=now+60e3&&now-t<45*60e3);
+ const cal=(typeof CAL!=='undefined'&&CAL.events)||[];
+ for(const b of RATES.data?.banks||[]){const ts=[b.next,b.prevMeeting,...(b.meetings||[]),...cal.filter(e=>decBankOf(e)===b.id).map(e=>e.date)].filter(Boolean).map(x=>[x,Date.parse(x)]).filter(([,t])=>t<=now+60e3&&now-t<45*60e3);
   const m=ts.sort((a,b)=>a[1]-b[1]).pop();if(!m)continue;
   if(decOf(b.id,m[1]))continue;out.push([b,m[0],m[1]]);}
  return out;}
