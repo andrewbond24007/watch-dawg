@@ -5,6 +5,18 @@ export default async (req) => {
   const syms = (url.searchParams.get('s') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 25);
   // ?spark=1 adds today's 5-minute closes, thinned to 24 points (the Home Screen widget draws them)
   const wantSpark = url.searchParams.get('spark') === '1';
+  // ?candles=1 adds the last 24 hourly candles, each [open, high, low, close] (the Home Screen widget draws them)
+  const wantCandles = url.searchParams.get('candles') === '1';
+  const hourly = async (s) => {
+    try {
+      const h = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=2d&interval=60m&includePrePost=true`,
+        { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; WatchDawg/1.0)' }, signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+      const q = h?.chart?.result?.[0]?.indicators?.quote?.[0] || {};
+      const r4 = (x) => +(+x).toFixed(4);
+      return (q.close || []).map((c, i) => [q.open?.[i], q.high?.[i], q.low?.[i], c])
+        .filter((b) => b.every((x) => x != null && x > 0)).slice(-24).map((b) => b.map(r4));
+    } catch (e) { return []; }
+  };
   const thin = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round(i * (a.length - 1) / (n - 1))]));
   const out = {};
   // New York date and minutes of a unix time
@@ -56,6 +68,7 @@ export default async (req) => {
         state: m.marketState || null,
         time: m.regularMarketTime || null,
         ...(wantSpark ? { spark: thin(closes, 24).map((x) => +x.toFixed(4)) } : {}),
+        ...(wantCandles ? { candles: await hourly(s) } : {}),
       };
     } catch (e) { out[s] = { error: String(e).slice(0, 120) }; }
   }));
