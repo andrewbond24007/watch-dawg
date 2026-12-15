@@ -140,7 +140,7 @@ async function loadExtended(force){
  const every=usOpen()?30*60e3:weekend?30*60e3:2*60e3;
  if(!force&&Date.now()-extAt<every){renderExt();return;}
  extAt=Date.now();
- try{const j=await fetch('/.netlify/functions/quotes?s='+encodeURIComponent(syms.join(','))).then(r=>r.json());
+ try{const j=await fetch('/.netlify/functions/quotes?s='+encodeURIComponent(syms.join(','))+'&m='+Math.floor(Date.now()/60e3)).then(r=>r.json());
   for(const k of syms){const v=j[k];if(!v||v.error)continue;if(v.ext)extQ[k]={...v.ext,close:v.price};else delete extQ[k];if(v.now)nowQ[k]=v.now;}
   store.set('wd.ext',extQ);store.set('wd.nowq',nowQ);
   if(typeof renderCompact==='function')renderCompact();if(typeof renderTickers==='function')renderTickers();
