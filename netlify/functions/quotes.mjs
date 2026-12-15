@@ -3,6 +3,9 @@
 export default async (req) => {
   const url = new URL(req.url);
   const syms = (url.searchParams.get('s') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 25);
+  // ?spark=1 adds today's 5-minute closes, thinned to 24 points (the Home Screen widget draws them)
+  const wantSpark = url.searchParams.get('spark') === '1';
+  const thin = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round(i * (a.length - 1) / (n - 1))]));
   const out = {};
   await Promise.all(syms.map(async (s) => {
     try {
@@ -35,6 +38,7 @@ export default async (req) => {
         lastPct: prev ? (last / prev - 1) * 100 : null,
         state: m.marketState || null,
         time: m.regularMarketTime || null,
+        ...(wantSpark ? { spark: thin(closes, 24).map((x) => +x.toFixed(4)) } : {}),
       };
     } catch (e) { out[s] = { error: String(e).slice(0, 120) }; }
   }));
