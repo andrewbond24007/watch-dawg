@@ -129,25 +129,34 @@ async function loadQuotes(force){
 }
 /* extended hours (pre-market / after hours) for US stocks, from Yahoo via the site's quotes helper.
    Twelve Data's free plan only gives regular-session prices. */
-let extQ=store.get('wd.ext',{}),extAt=0;
+let extQ=store.get('wd.ext',{}),nowQ=store.get('wd.nowq',{}),extAt=0;
 const extSyms=()=>[...new Set(W.stocks.filter(s=>s.y&&!s.sym.startsWith('FOREXCOM:')).map(s=>s.y))];
 function extSession(){const {ymd,mins}=etParts(new Date());if(!isTradingDay(ymd))return null;const c=closeMin(ymd);return mins>=240&&mins<570?'pre':mins>=c&&mins<(c===960?1200:1020)?'post':null;}
 async function loadExtended(force){
  const syms=extSyms();if(!syms.length||location.protocol==='file:'){renderExt();return;}
- const every=usOpen()?30*60e3:extSession()?3*60e3:30*60e3;
+ // outside core hours US stocks trade 23 hours a day (pre-market, after hours, the 9pm-4am night session), so the
+ // latest price is asked for every 2 minutes then; core hours have the live feed, weekends nothing moves
+ const {ymd,mins}=etParts(new Date()),wk=new Date(ymd+'T12:00:00Z').getUTCDay(),weekend=(wk===6)||(wk===0&&mins<1260)||(wk===5&&mins>=1200);
+ const every=usOpen()?30*60e3:weekend?30*60e3:2*60e3;
  if(!force&&Date.now()-extAt<every){renderExt();return;}
  extAt=Date.now();
  try{const j=await fetch('/.netlify/functions/quotes?s='+encodeURIComponent(syms.join(','))).then(r=>r.json());
-  for(const k of syms){const v=j[k];if(!v||v.error)continue;if(v.ext)extQ[k]={...v.ext,close:v.price};else delete extQ[k];}
-  store.set('wd.ext',extQ);
+  for(const k of syms){const v=j[k];if(!v||v.error)continue;if(v.ext)extQ[k]={...v.ext,close:v.price};else delete extQ[k];if(v.now)nowQ[k]=v.now;}
+  store.set('wd.ext',extQ);store.set('wd.nowq',nowQ);
+  if(typeof renderCompact==='function')renderCompact();if(typeof renderTickers==='function')renderTickers();
  }catch(e){}
  renderExt();
 }
 // shown only while the regular session is shut, and only for trades in the last 4 days
+/* the latest trade in any session, with its change since the previous trading day's close: shown as THE price of a US
+   stock outside core hours (in core hours the live feed already is) */
+function latestFor(it){if(!it||!it.y||usOpen())return null;const n=nowQ[it.y];if(!n||n.price==null||Date.now()/1000-n.time>4*86400)return null;return n;}
 function extFor(it){if(!it||usOpen())return null;const e=extQ[it.y];if(!e||e.chg==null||Date.now()/1000-e.time>4*86400)return null;return e;}
 const extLabel=e=>e.session==='pre'?'Pre-market':'After hours';
-function renderExt(){document.querySelectorAll('[data-ext]').forEach(el=>{const s=W.stocks.find(x=>x.sym===el.dataset.ext),e=extFor(s);el.hidden=!e;
- if(e)el.innerHTML=`${extLabel(e)} <b class="${e.chg>0?'up':e.chg<0?'down':''}">${fmtPct(e.chg)}</b> <span>${money(e.price)}</span>`;});}
+function renderExt(){document.querySelectorAll('[data-ext]').forEach(el=>{const s=W.stocks.find(x=>x.sym===el.dataset.ext);
+ if(el.classList.contains('cx')){el.hidden=true;return;} // compact rows show the latest price in place of the close
+ const n=latestFor(s);el.hidden=!n;
+ if(n)el.innerHTML=`Now <span>${money(n.price)}</span>${n.pct!=null?` <b class="${n.pct>0?'up':n.pct<0?'down':''}">${fmtPct(n.pct)}</b>`:''}`;});}
 /* live metals: free gold-api.com spot price vs Twelve Data's previous close */
 const metalCode=q=>{const m=/^(XAU|XAG|XPD|XPT)\/USD$/.exec(q||'');return m?m[1]:null;};
 async function loadMetalsLive(){
@@ -157,7 +166,7 @@ async function loadMetalsLive(){
  if(any){metalAt=Date.now();updateMetalsLive();renderRecap();}
 }
 function updateMetalsLive(){for(const q in liveMetal){const p=quotes[q]?.prev;liveMetal[q].pct=p&&liveMetal[q].price?(liveMetal[q].price/p-1)*100:null;}}
-function pctFor(it){const q=it.q,l=liveMetal[q];if(q&&l&&l.pct!=null&&Date.now()-l.at<10*60e3)return l.pct;const y=yq[it.y];if(q&&quotes[q]&&!tdStale(q))return quotes[q].pct;if(y&&y.pct!=null)return y.pct;return q&&quotes[q]?quotes[q].pct:null;}
+function pctFor(it){const L=latestFor(it);if(L&&L.pct!=null)return L.pct;const q=it.q,l=liveMetal[q];if(q&&l&&l.pct!=null&&Date.now()-l.at<10*60e3)return l.pct;const y=yq[it.y];if(q&&quotes[q]&&!tdStale(q))return quotes[q].pct;if(y&&y.pct!=null)return y.pct;return q&&quotes[q]?quotes[q].pct:null;}
 /* Yahoo prices via the site's own helper (/.netlify/functions/quotes) */
 let yq=store.get('wd.yq',{}),yAt=0;
 async function loadYahoo(){
@@ -224,7 +233,7 @@ function rowFor(item,kind,left){
 }
 /* compact list view: one line per asset, tap for the full TradingView chart */
 let mview=store.get('wd.mview','charts');
-function priceFor(it){const q=it.q,l=liveMetal[q];if(q&&l&&l.price!=null&&Date.now()-l.at<10*60e3)return l.price;if(q&&quotes[q]&&!tdStale(q))return quotes[q].price;const y=yq[it.y];if(y&&y.price!=null)return y.price;return q&&quotes[q]?quotes[q].price:null;}
+function priceFor(it){const L=latestFor(it);if(L)return L.price;const q=it.q,l=liveMetal[q];if(q&&l&&l.price!=null&&Date.now()-l.at<10*60e3)return l.price;if(q&&quotes[q]&&!tdStale(q))return quotes[q].price;const y=yq[it.y];if(y&&y.price!=null)return y.price;return q&&quotes[q]?quotes[q].price:null;}
 const isIndex=s=>/^FOREXCOM:/.test(s.sym);
 function crowVals(it,kind){const p=isIndex(it)?null:priceFor(it),pct=pctFor(it);
  return {p:p==null?(isIndex(it)?'Index':'—'):'$'+(+p).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),pct,cls:pct>0?'up':pct<0?'down':''};}
@@ -236,7 +245,7 @@ function crow(it,kind,badge){
 function renderCompact(){if(mview!=='compact')return;
  [['stocks',W.stocks,'stock'],['metals',W.metals,'metal']].forEach(([id,list,kind])=>{const rows=$(id).querySelectorAll('.crow');list.forEach((it,i)=>{const r=rows[i];if(!r)return;const v=crowVals(it,kind);
   r.querySelector('.cp b').textContent=v.p;const e=r.querySelector('.cp em');e.textContent=v.pct==null?'—':(v.pct>0?'+':v.pct<0?'−':'')+Math.abs(v.pct).toFixed(2)+'%';e.className='chg '+v.cls;
-  const x=r.querySelector('.cx');if(x){const t=extFor(it);x.innerHTML=t?`${esc(extLabel(t))} <b class="${t.chg>0?'up':t.chg<0?'down':''}">${t.chg>0?'+':t.chg<0?'−':''}${Math.abs(t.chg).toFixed(2)}%</b> $${(+t.price).toFixed(2)}`:'';x.hidden=!t;}});});}
+  const x=r.querySelector('.cx');if(x)x.hidden=true;});});}
 function setMview(v){mview=v;store.set('wd.mview',v);document.body.classList.toggle('compact',v==='compact');const b=$('mview');b.setAttribute('aria-pressed',v==='compact');b.setAttribute('aria-label',v==='compact'?'Switch to charts':'Switch to compact list');buildStocks();buildMetals();}
 $('mview').addEventListener('click',()=>{buzz();setMview(mview==='compact'?'charts':'compact');toast(mview==='compact'?'Compact list':'Charts');});
 document.body.classList.toggle('compact',mview==='compact');
