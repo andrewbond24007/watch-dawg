@@ -95,6 +95,7 @@ const lateOf=k=>{const f=STATUS.d?.fresh?.[k];return f&&f.state==='late'?f:null;
 const lateTag=k=>lateOf(k)?'<span class="latetag">Overdue</span>':'';
 const fdate=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 function lateText(f){if(!f)return '';
+ if(/the news put it/.test(f.why||''))return `Looks misread: ${f.why}.`;
  if(/5-year trades/.test(f.why||''))return `No 5-year trades reported since ${fdate(f.date+'T12:00:00Z')}.`;
  if(/weekdays/.test(f.why||''))return `Not updated since ${fdate(f.date+'T12:00:00Z')} (${f.why}).`;
  return `The next figure was due${f.since?' by '+fdate(f.since):''} and hasn’t appeared yet. The app checks for it every few minutes around the usual release time.`;}

@@ -44,3 +44,10 @@ test('no stand-in without a known ratio', () => {
   const d = buildDaily({ '2026-11-20': { _t: 1, x: { q: [200], c: [] } }, '2026-11-23': { _t: 1, x: { q: [], c: [], o: [[3, 150]] } } });
   assert.deepEqual(d.x.map((r) => r[0]), ['2026-11-20']);
 });
+test('upfront readings follow the news, not a wrong first guess', () => {
+  // pairs read ~1,200 one way and ~60 the other; one bad quoted print at 20 bp and a news report at 1,194
+  const days = {};
+  ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07'].forEach((d, i) => { days[d] = { _t: 1, cw: { q: i === 1 ? [20.5] : [], c: [[1200 + i * 10, 60 - i], [1210 + i * 10, 58 - i], [1190 + i * 10, 62 - i]] } }; });
+  const d = buildDaily(days, { cw: [{ date: '2026-12-05', bp: 1194 }] });
+  assert.ok(d.cw.every((r) => r[1] > 1000), JSON.stringify(d.cw));
+});

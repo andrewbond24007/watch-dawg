@@ -64,3 +64,8 @@ test('release fingerprints change when the figure does', () => {
   files['rates.json'].inflation[0] = { id: 'uscpi', date: '2026-11-01', value: 3.0 };
   assert.notEqual(sigOf('h:uk_tx;r:inflation:uscpi', rd), a);
 });
+test('a CDS level far from the news is flagged', () => {
+  const files = { cds: { names: { cw: { label: 'CoreWeave', daily: [['2026-12-15', 53, 4]], points: [{ date: '2026-12-13', bp: 1194 }] } } } };
+  const f = freshness(files, {}, Date.parse('2026-12-16T12:00Z')).fresh['cds:cw'];
+  assert.equal(f.state, 'late'); assert.match(f.why, /news put it at 1194/);
+});
