@@ -29,6 +29,13 @@ The daily rate series (NY Fed effective rate, BoE and ECB databases) only show a
 
 US data releases on the timeline are now asked for every 15 s for the first 10 minutes, and results show as soon as they're out.
 
+### Firecrawl (optional, free plan)
+
+With the `FIRECRAWL_KEY` secret set, full refreshes use Firecrawl (`lib/firecrawl.mjs`) for two things, capped at 600 credits a month (the free plan gives 1,000; this chat's Firecrawl connector draws on the same account):
+- **Safety net for page-read sources** (Trepp, Kastle): if the plain read stops finding the figure, the page is read through Firecrawl instead, at most once a day per source (about 1–2 credits). Pages that refuse automated access (401/403/429) are left alone.
+- **CDS news check**: each day, a web search for the two companies whose last news-reported CDS level is oldest (2 credits each, about 120 a month). These levels pin the DTCC reading (see CDS above).
+Usage is in `firecrawl.json` on the data branch (month, credits used, last use per source, recent log). Without the key nothing changes.
+
 ### Freshness (overdue figures)
 
 `lib/freshness.mjs` gives every figure an expected rhythm: an age limit (e.g. HMRC sales 95 days from the start of the month they cover, BoE 100, UK HPI 115, FHFA 125, daily market data 3 missing weekdays) or, where the data names its next release (CPI, Freddie Mac), "late if that time passed 3 h ago and nothing new arrived". `status.json` keeps `track` (when each figure last changed) and `fresh` (ok / due / late). The app tags late figures **Overdue** and lists them under Health → sources. If a publisher changes its timetable and a figure is flagged wrongly, adjust its limit in `H_RULES` / `R_RULES`.

@@ -105,6 +105,7 @@ async function dtccDay(ymd) {
 }
 import { appendHistory, mergeHistory, updateStatus, keepMissing, SOURCE_NAMES } from '../lib/history.mjs';
 import { freshness } from '../lib/freshness.mjs';
+import { fcClient } from '../lib/firecrawl.mjs';
 
 const dir = process.argv[2] || 'data-branch';
 fs.mkdirSync(dir, { recursive: true });
@@ -137,6 +138,10 @@ const newsKeys = [];
 const errors = {};
 const t0 = Date.now();
 
+// Firecrawl (free plan, capped well below it; see lib/firecrawl.mjs): a safety net for page-read sources and a daily
+// news check of CDS levels. Only when FIRECRAWL_KEY is set, and only in full refreshes.
+const FCX = process.env.FIRECRAWL_KEY && !FAST ? fcClient(process.env.FIRECRAWL_KEY, read('firecrawl.json', {})) : null;
+globalThis.__firecrawl = FCX;
 if (run('health')) {
 // health: built without history, history extended, then merged back in
 try {
@@ -227,6 +232,18 @@ if (run('news') || run('cds')) try {
       } catch (e) { /* one search failing is fine */ }
     }
   }));
+  // Firecrawl news check: each day, the two companies whose last news-reported level is oldest get a web search
+  // (title and snippet of the past week's results), so every name keeps a recent level to check the trades against
+  if (FCX) {
+    const prev = read('cds.json', null), lastNews = (id) => (prev?.names?.[id]?.points || []).map((p) => p.date).sort().at(-1) || '';
+    const pick = [...CDS_NAMES].sort((a, b) => lastNews(a[0]).localeCompare(lastNews(b[0]))).slice(0, 2);
+    for (const [id, label] of pick) {
+      try {
+        const res = await FCX.search('cds:' + id, `"${label}" credit default swap spread basis points`, { limit: 5, tbs: 'qdr:w' });
+        for (const r of res || []) take({ time: new Date().toISOString(), link: r.url, source: 'Firecrawl search' }, `${r.title}. ${r.description}`);
+      } catch (e) { console.warn(`Firecrawl CDS ${label}: ${e.message}`); }
+    }
+  }
   // first time only: fill in the past year from monthly Google News searches, so the charts have history
   const prevCds = read('cds.json', null);
   if (!FAST && !prevCds?.backfilled) {
@@ -349,6 +366,7 @@ for (const [k, list] of Object.entries({ 'schedule:us_releases': SCHEDULE.map((e
 // the data branch is only read through raw GitHub links: tell Vercel never to deploy it (each deploy counts
 // towards the free plan's 100 a day)
 fs.writeFileSync(path.join(dir, 'vercel.json'), JSON.stringify({ git: { deploymentEnabled: false } }));
+if (FCX) { const st = FCX.state(); write('firecrawl.json', st); console.log(`Firecrawl: ${st.used} credits used in ${st.month}`); }
 // only the sources this pass actually tried are marked working or failing
 const JOB_OF = { nowcast: 'nowcast', earnings: 'earnings', eia: 'eia', radar: 'radar', liquidity: 'radar', stablecoins: 'stables', capex: 'capex', vol: 'vol', gemini: 'ai' };
 const jobOf = (k) => k.startsWith('rates:') ? 'rates' : k.startsWith('cds') ? 'cds' : k.startsWith('news:') ? 'news' : k.startsWith('map:') ? 'maps' : JOB_OF[k] || 'health';

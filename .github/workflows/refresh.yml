@@ -56,6 +56,7 @@ jobs:
           BEA_KEY: ${{ secrets.BEA_KEY }}
           EIA_KEY: ${{ secrets.EIA_KEY }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          FIRECRAWL_KEY: ${{ secrets.FIRECRAWL_KEY }}
         run: |
           export JOB_START=$(date +%s)
           if [ "${{ inputs.fast }}" = "true" ]; then FAST=1 bash scripts/pass.sh " (quick)"; exit 0; fi

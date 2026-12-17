@@ -137,7 +137,8 @@ export function parseTrepp(t) {
   const all = /delinquency rate[^%]{0,90}?(\d{1,2}\.\d{1,2})%/i.exec(b);
   if (all) out.overall = +all[1];
   // the office reading: "office ... to 12.33%", "the office delinquency rate ... 12.33%"
-  for (const m of b.matchAll(/\boffice\b([^%]{0,110}?)(\d{1,2}\.\d{1,2})%/gi)) {
+  for (const o of b.matchAll(/\boffice\b/gi)) { // each mention on its own, so one can't swallow the next
+    const m = /^office\b([^%]{0,110}?)(\d{1,2}\.\d{1,2})%/i.exec(b.slice(o.index)); if (!m) continue;
     if (/retail|multifamily|lodging|hotel|industrial|mixed-use|overall/i.test(m[1])) continue;
     if (/loan|tower|portfolio|building|propert/i.test(m[1]) && !/rate|basis points|bps/i.test(m[1])) continue;
     const v = +m[2]; if (v >= 4 && v <= 30) { out.office = v; break; }
@@ -146,11 +147,28 @@ export function parseTrepp(t) {
   if (mb && +mb[1] > 4) out.matured = +mb[1];
   return out;
 }
+// Firecrawl safety net (lib/firecrawl.mjs), set by the refresh script when a key is configured: reads a page when the
+// plain read stops finding a figure, at most once a day per source and within a monthly cap
+const FC = () => globalThis.__firecrawl || null;
+const TREPP_HUB = 'https://www.trepp.com/trepptalk/topic/cmbs-delinquencies';
+// report addresses can hold a dot ("...-to-7.73-in-november-2026")
+const treppLinks = (list) => [...new Set(list)].filter((l) => /^https:\/\/www\.trepp\.com\/trepptalk\/[a-z0-9.-]+$/.test(l) && /delinquency-(rate|report)|cmbs-delinquenc/.test(l) && !/\/topic\//.test(l)).slice(0, 4);
 async function trepp() {
-  const h = await fetch('https://www.trepp.com/trepptalk/topic/cmbs-delinquencies', { headers: UA, signal: T(8000) }).then((r) => r.text());
-  const links = [...new Set([...h.matchAll(/href="(https:\/\/www\.trepp\.com\/trepptalk\/[a-z0-9-]+)"/g)].map((m) => m[1]))]
-    .filter((l) => /delinquency-(rate|report)|cmbs-delinquenc/.test(l)).slice(0, 4);
-  const posts = await Promise.all(links.map((l) => fetch(l, { headers: UA, signal: T(8000) }).then((r) => r.text()).then(plain).catch(() => '')));
+  try { return await treppFrom(async () => {
+    const h = await fetch(TREPP_HUB, { headers: UA, signal: T(8000) }).then((r) => r.text());
+    const links = treppLinks([...h.matchAll(/href="(https:\/\/www\.trepp\.com\/trepptalk\/[a-z0-9.-]+)"/g)].map((m) => m[1]));
+    return Promise.all(links.map((l) => fetch(l, { headers: UA, signal: T(8000) }).then((r) => r.text()).then(plain).catch(() => '')));
+  }); } catch (e) {
+    const fc = FC(); if (!fc) throw e;
+    return treppFrom(async () => { // the hub's links, then the newest report, through Firecrawl
+      const hub = await fc.scrape('trepp', TREPP_HUB, { links: true }); if (!hub) throw e;
+      const l = treppLinks(hub.links)[0]; if (!l) throw e;
+      const post = await fc.scrape('trepp-post', l); return post ? [post] : [];
+    });
+  }
+}
+async function treppFrom(getPosts) {
+  const posts = await getPosts();
   const office = [], matured = [], overall = [];
   posts.map(parseTrepp).filter(Boolean).forEach((x) => {
     if (x.overall != null) overall.push([x.date, x.overall]);
@@ -162,16 +180,28 @@ async function trepp() {
   return { office: merge(office, TREPP_SEED.office), matured: matured.length ? merge(matured, TREPP_SEED.matured) : null, overall: merge(overall, []), live: office.length };
 }
 // Kastle weekly office occupancy (10 big US cities, share of pre-pandemic attendance).
+const KASTLE = 'https://www.kastle.com/safety-wellness/getting-america-back-to-work/';
 async function kastle() {
-  return parseKastle(plain(await fetch('https://www.kastle.com/safety-wellness/getting-america-back-to-work/', { headers: UA, signal: T(8000) }).then((r) => r.text())));
+  try { return parseKastle(plain(await fetch(KASTLE, { headers: UA, signal: T(8000) }).then((r) => r.text()))); } catch (e) {
+    const md = FC() && await FC().scrape('kastle', KASTLE); if (!md) throw e;
+    return parseKastle(md);
+  }
 }
 export function parseKastle(t, now = new Date()) {
-  const m = /national average occupancy of (\d{2}\.\d)%(?:,? (up|down) (\d+(?:\.\d)?) points?)?/i.exec(t);
-  if (!m) throw new Error('Kastle: figure not found');
-  const v = +m[1], ch = m[3] ? (m[2].toLowerCase() === 'up' ? 1 : -1) * +m[3] : null;
-  const peak = /peak day nationally[^%]{0,120}?(\d{2}\.\d)%/i.exec(t);
-  const wk = new Date(now); wk.setUTCDate(wk.getUTCDate() - ((wk.getUTCDay() + 6) % 7) - 7);
-  return { value: v, prev: ch == null ? null : +(v - ch).toFixed(1), peak: peak ? +peak[1] : null, date: wk.toISOString().slice(0, 10) };
+  t = t.replace(/\s+/g, ' ');
+  let v = null, ch = null;
+  // "The national average occupancy in the Kastle Occupancy Barometer was up last week, rising 1.7 points to 56.6%"
+  let m = /national average occupancy in the Kastle (?:Occupancy|Back to Work) Barometer was (up|down)[^%]{0,60}?(?:rising|falling|up|down) (\d+(?:\.\d)?) points? to (\d{2}\.\d)%/i.exec(t);
+  if (m) { v = +m[3]; ch = (m[1].toLowerCase() === 'up' ? 1 : -1) * +m[2]; }
+  // older wording: "a national average occupancy of 52.3%, up 0.8 points"
+  if (v == null && (m = /national average occupancy of (\d{2}\.\d)%(?:,? (up|down) (\d+(?:\.\d)?) points?)?/i.exec(t))) { v = +m[1]; ch = m[3] ? (m[2].toLowerCase() === 'up' ? 1 : -1) * +m[3] : null; }
+  if (v == null) throw new Error('Kastle: figure not found');
+  const peak = /peak day (?:nationally|for all building classes)[^%]{0,140}?(\d{2}\.\d)%/i.exec(t);
+  const we = /Week ending (\w+ \d{1,2},? \d{4})/i.exec(t), wd = we ? new Date(we[1] + ' 12:00 UTC') : null;
+  let date;
+  if (wd && !isNaN(wd)) date = wd.toISOString().slice(0, 10);
+  else { const wk = new Date(now); wk.setUTCDate(wk.getUTCDate() - ((wk.getUTCDay() + 6) % 7) - 7); date = wk.toISOString().slice(0, 10); }
+  return { value: v, prev: ch == null ? null : +(v - ch).toFixed(1), peak: peak ? +peak[1] : null, date };
 }
 // ---------- rental yields ----------
 // Zillow typical rent (ZORI) and typical home value (ZHVI) for the whole US -> gross rental yield, monthly.
