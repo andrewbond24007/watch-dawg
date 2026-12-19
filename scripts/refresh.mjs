@@ -206,6 +206,8 @@ if (run('news') || run('cds')) try {
   const feed = run('news') ? await call(news, 'https://watchdawg.local/', '/.netlify/functions/news').catch(() => ({ items: [] })) : { items: [] };
   // a week of stories for the News tab (every pass, so fast Telegram channels don't slip past between runs)
   if (feed.items?.length) {
+    // the latest feed on its own (small), which the app reads in place of calling the news function
+    write('news.json', { updated: new Date().toISOString(), items: feed.items, sources: feed.sources || {} });
     const a = mergeArchive(read('news-archive.json', null), feed.items); write('news-archive.json', a);
     // daily news mood (bullish/bearish, 0-100) for the News tab calendar
     // FinBERT readings of the headlines (scored by scripts/finbert.py after each pass)

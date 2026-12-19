@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+worker
+netlify
+api
+lib
+scripts
+tests
+*.md
+*.toml
+*.jsonc
+vercel.json
+package.json
+package-lock.json
+.assetsignore
