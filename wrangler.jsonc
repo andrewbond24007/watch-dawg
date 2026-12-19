@@ -1,6 +1,6 @@
 {
   // Cloudflare Worker for WatchDawg (see worker/index.mjs). Deployed by Cloudflare's GitHub integration on each push to main.
-  "name": "watchdawg",
+  "name": "watch-dawg",
   "main": "worker/index.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

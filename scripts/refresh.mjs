@@ -113,7 +113,7 @@ const read = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 
 const write = (f, o) => fs.writeFileSync(path.join(dir, f), JSON.stringify(o));
 // Sources are fetched by the live app on Vercel (some, like Land Registry, refuse GitHub's servers);
 // if Vercel can't be reached the same code runs here instead.
-const BASE = process.env.APP_URL || 'https://watch-dawg-78h1.vercel.app';
+const BASE = process.env.APP_URL || 'https://watch-dawg.andrewbond24007.workers.dev';
 // Everything is built here on GitHub (free, no limit for a public repo). Asking the app's Vercel functions to build
 // it instead used up Vercel's free 4 hours of CPU a month (health alone took ~11 s a time) and paused the app on
 // 19 Dec 2026. REMOTE_FIRST=1 brings the old behaviour back for a test.
