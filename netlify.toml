@@ -1,3 +1,29 @@
+# WatchDawg on Netlify (moved from Vercel, Dec 2026). The app calls /.netlify/functions/<name> natively here.
 [build]
   publish = "."
   functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# prebuilt data from the data branch (written by the GitHub refresh), served same-origin
+[[redirects]]
+  from = "/data/*"
+  to = "https://raw.githubusercontent.com/andrewbond24007/watch-dawg/data/:splat"
+  status = 200
+  force = true
+
+# old Vercel-style paths still work
+[[redirects]]
+  from = "/api/:name"
+  to = "/.netlify/functions/:name"
+  status = 200
+
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"
