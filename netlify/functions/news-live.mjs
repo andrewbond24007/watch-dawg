@@ -14,10 +14,10 @@ const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; WatchDawg/1.0)', 'Accept-La
 const get = (u) => fetch(u, { headers: UA, signal: AbortSignal.timeout(6000) }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
 const FRESH = 25e3, BUDGET = 8, KEEP = 12 * 3600e3;
 
-// the newest n posts of a t.me/s/<channel> page (posts run oldest to newest, so it reads back from the end)
+// the newest n posts of a t.me/s/<channel> page (a page holds about 20) (posts run oldest to newest, so it reads back from the end)
 const MARK = '<div class="tgme_widget_message_wrap';
 const attr = (h, key, from, to) => { const i = h.indexOf(key, from); if (i < 0 || i > to) return null; const a = i + key.length; return h.slice(a, h.indexOf('"', a)); };
-export function tgLatest(html, ch, cat, n = 15) {
+export function tgLatest(html, ch, cat, n = 20) {
   const out = []; let end = html.length, i;
   while (out.length < n && end > 0 && (i = html.lastIndexOf(MARK, end - 1)) >= 0) {
     const post = attr(html, 'data-post="', i, end), time = attr(html, 'datetime="', i, end), s = html.indexOf('tgme_widget_message_text', i);

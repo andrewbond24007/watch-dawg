@@ -1,5 +1,7 @@
 /* ---------- news + big events (own cards) ---------- */
 let NEWS={items:[],saved:[],live:new Map(),liveAt:0,at:0,busy:false,err:false,arch:[],archAt:0},CAL={events:[],at:0,busy:false,err:false},newsMode='headlines';
+// live posts are kept on this device for 6 hours, so reopening the app keeps the last few hours of fast posts
+try{(store.get('wd.live',[])||[]).forEach(p=>{if(p&&p.id&&Date.now()-Date.parse(p.time)<6*3600e3)NEWS.live.set(p.id,p);});}catch(e){}
 const SRC={WatcherGuru:{n:'Watcher Guru',c:'#d99a00',i:'WG'},WalterBloomberg:{n:'Walter Bloomberg',c:'#2f6fde',i:'WB'},financialjuice:{n:'FinancialJuice',c:'#e2462f',i:'FJ'},marketfeed:{n:'Market Feed',c:'#15806b',i:'MF'},unfolded:{n:'Unfolded',c:'#8a4fd8',i:'UF'},bwenews:{n:'BWEnews',c:'#c2410c',i:'BW'},cointelegraph:{n:'Cointelegraph',c:'#3d8f3d',i:'CT'},
  warmonitors:{n:'War Monitor',c:'#b42318',i:'WM'},clashreport:{n:'Clash Report',c:'#475467',i:'CR'},rnintel:{n:'Rerum Novarum',c:'#93370d',i:'RN'},GeoPWatch:{n:'Geopolitics Watch',c:'#0e7090',i:'GW'},manniefabian:{n:'Mannie Fabian (Times of Israel)',c:'#1d4ed8',i:'TI'},AJENews_Official:{n:'Al Jazeera English',c:'#b77d00',i:'AJ'},OSINTdefender:{n:'OSINTdefender',c:'#344054',i:'OD'}};
 // war and geopolitics monitors: fast, but their posts are first reports, not confirmed news
@@ -19,7 +21,7 @@ function calmLine(t){const L=t.replace(/[^A-Za-z]/g,''),U=t.replace(/[^A-Z]/g,''
  // capital letter at the start and after full stops, question marks, colons and line breaks
  return out.replace(/(^[^A-Za-z0-9$]*|[.!?:]\s+[*•]?\s*|\n[\s*•\-–—]*)([a-z])/g,(m,p,c)=>p+c.toUpperCase());}
 // leading tags ("BREAKING:", "⚡️#BREAKING", "#NEW", "NEW:") come off the text; breaking and just-in become a flag
-function splitTag(t){const m=/^[^A-Za-z0-9$"“‘'(]*(?:#?(BREAKING|JUST IN)\b|#NEW\b|NEW:)\s*:?\s*/i.exec(t);return m?{tag:(m[1]||'').toUpperCase(),body:t.slice(m[0].length)}:{tag:'',body:t};}
+function splitTag(t){const m=/^[^A-Za-z0-9$"“‘'(]*(?:#?(BREAKING|JUST IN)\b|#(?:NEW|NOW|UPDATE)\b|NEW:)\s*:?\s*/i.exec(t);return m?{tag:(m[1]||'').toUpperCase(),body:t.slice(m[0].length)}:{tag:'',body:t};}
 const srcOf=p=>SRC[p.src]||{n:p.source||p.src,c:'#7a7396',i:(p.source||'N').replace(/^the /i,'').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()};
 function postCard(p,big,story){
  const s=srcOf(p),h=splitTag(p.text),thumb=!big&&p.img;
@@ -190,7 +192,8 @@ async function loadLive(force){
  try{const j=await fetch('/.netlify/functions/news-live').then(r=>r.ok?r.json():null);
   if(j&&Array.isArray(j.items)){j.items.forEach(p=>{if(!NEWS.live.has(p.id))added++;NEWS.live.set(p.id,p);});NEWS.liveAt=Date.now();NEWS.liveSrc=j.sources||{};}}catch(e){}
  NEWS.liveBusy=false;
- if(added){mergeNews();checkMajors();renderAllNews();}
+ if(added){mergeNews();checkMajors();renderAllNews();
+  try{const cut=Date.now()-6*3600e3;store.set('wd.live',[...NEWS.live.values()].filter(p=>Date.parse(p.time)>cut).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)).slice(0,300));}catch(e){}}
 }
 /* a new major headline while the app is open: a short banner, and a dot on the News tab if it isn't showing.
    Opening the app during a big story only adds the dot (the story is at the top of the News tab anyway). */
