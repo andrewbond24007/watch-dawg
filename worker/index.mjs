@@ -13,8 +13,11 @@ import quotes from '../netlify/functions/quotes.mjs';
 import rates from '../netlify/functions/rates.mjs';
 import reaction from '../netlify/functions/reaction.mjs';
 import td from '../netlify/functions/td.mjs';
+import newsLive from '../netlify/functions/news-live.mjs';
 
-const FN = { actuals, 'asset-news': assetNews, calendar, candles, quotes, rates, reaction, td };
+// news-live: the newest Telegram posts (war monitors, market squawks) and BBC World, read live so breaking news
+// shows within a minute even when the GitHub refresh of the full feed (news.json) is hours late
+const FN = { actuals, 'asset-news': assetNews, calendar, candles, quotes, rates, reaction, td, 'news-live': newsLive };
 const SAVED = { health: () => 'health.json', nowcast: () => 'nowcast.json', news: () => 'news.json', housemap: (u) => `housemap-${(u.searchParams.get('area') || 'uk').replace(/[^a-z]/g, '')}.json`, rates: () => 'rates.json' };
 const RAW = 'https://raw.githubusercontent.com/andrewbond24007/watch-dawg/data/';
 

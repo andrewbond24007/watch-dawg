@@ -9,9 +9,15 @@ const get = (u, ms = 9000) => fetch(u, { headers: UA, signal: AbortSignal.timeou
 
 // channel: pages of history to read (each page is about 20 posts), category hint
 // (WalterBloomberg was dropped in Nov 2026: Telegram marked it as a fake channel and stopped showing its posts)
+// World (added Jan 2027): fast war and geopolitics monitors. Their posts are unverified first reports, so the app
+// only calls a story "major" once several separate sources carry it. Chosen for speed and English text; state
+// outlets and the most one-sided channels are left out. Al Jazeera English and Mannie Fabian (Times of Israel's
+// military correspondent) add named newsrooms from both sides.
+export const WORLD = ['warmonitors', 'clashreport', 'rnintel', 'GeoPWatch', 'manniefabian', 'AJENews_Official', 'OSINTdefender'];
 export const CHANNELS = [
   ['WatcherGuru', 2], ['financialjuice', 3],
   ['marketfeed', 1], ['unfolded', 1, 'crypto'], ['bwenews', 1, 'crypto'], ['cointelegraph', 1, 'crypto'],
+  ...WORLD.map((c) => [c, 2, 'world']),
 ];
 const GN = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:2d')}&hl=en-GB&gl=GB&ceid=GB:en`;
 // [source name, url, category hint]
@@ -36,19 +42,29 @@ export const FEEDS = [
   ['HousingWire', 'https://www.housingwire.com/feed/', 'property'],
   ['Bisnow', 'https://www.bisnow.com/rss', 'property'],
 ];
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–', hellip: '…' };
-const decode = (s) => s
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–', hellip: '…', lrm: '', rlm: '', zwj: '', zwnj: '' };
+export const decode = (s) => s
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
   .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
 
+// post text from a Telegram preview's HTML: channel sign-offs, ads and "subscribe" lines are dropped, and a post
+// with no words of its own (only a link or a video) gives '' so it is skipped
+export function cleanPost(rawHtml) {
+  const t = decode(rawHtml.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
+    .replace(/[\u200e\u200f\u202a-\u202e]/g, '')
+    .split('\n').filter((l) => !/rainbet|casino|sportsbook|tap the link for more|^\s*(subscribe|follow|join)\b.*@|^\s*@\w+\s*$|^\s*read:\s*https?:/i.test(l)).join('\n')
+    .replace(/\s*@GeoPWatch\s*$/i, '').replace(/\n\s*\.\s*\n/g, '\n').replace(/\n{3,}/g, '\n\n')
+    .replace(/\s*(\$[A-Z]+)?\|FJ\s*$/, '').replace(/\s*READ MORE\s*$/, '').trim();
+  return t.replace(/https?:\/\/\S+|\b[\w.-]+\.(com|io|co)\/\S*/g, '').replace(/[^A-Za-z]/g, '').length >= 8 ? t : '';
+}
 export function parseTg(html, ch, cat) {
   return html.split('<div class="tgme_widget_message_wrap').slice(1).map((p) => {
     const post = (p.match(/data-post="([^"]+)"/) || [])[1];
     const time = (p.match(/<time[^>]*datetime="([^"]+)"/) || [])[1];
     const raw = (p.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || '';
     const img = (p.match(/tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)/) || [])[1] || null;
-    const text = decode(raw.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').replace(/\s*(\$[A-Z]+)?\|FJ\s*$/, '').trim();
+    const text = cleanPost(raw);
     if (!post || !time || !text) return null;
     return { id: post, src: ch, kind: 'post', time: new Date(time).toISOString(), text, img, link: 'https://t.me/' + post, ...(cat ? { cats: [cat] } : {}) };
   }).filter(Boolean);
@@ -69,7 +85,7 @@ export function parseRss(xml, source, cat) {
     return { id: 'rss:' + link, src: 'news', kind: 'headline', source: src, time: new Date(t).toISOString(), text: title, img: img ? decode(img) : null, link, ...(cat ? { cats: [cat] } : {}) };
   }).filter(Boolean);
 }
-const norm = (s) => s.toLowerCase().replace(/^(breaking|just in)[:\s]*/i, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
+export const norm = (s) => s.toLowerCase().replace(/^(breaking|just in)[:\s]*/i, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
 
 async function channel([ch, pages, cat]) {
   let out = [], url = 'https://t.me/s/' + ch;

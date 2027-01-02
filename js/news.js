@@ -1,6 +1,9 @@
 /* ---------- news + big events (own cards) ---------- */
-let NEWS={items:[],at:0,busy:false,err:false,arch:[],archAt:0},CAL={events:[],at:0,busy:false,err:false},newsMode='headlines';
-const SRC={WatcherGuru:{n:'Watcher Guru',c:'#d99a00',i:'WG'},WalterBloomberg:{n:'Walter Bloomberg',c:'#2f6fde',i:'WB'},financialjuice:{n:'FinancialJuice',c:'#e2462f',i:'FJ'},marketfeed:{n:'Market Feed',c:'#15806b',i:'MF'},unfolded:{n:'Unfolded',c:'#8a4fd8',i:'UF'},bwenews:{n:'BWEnews',c:'#c2410c',i:'BW'},cointelegraph:{n:'Cointelegraph',c:'#3d8f3d',i:'CT'}};
+let NEWS={items:[],saved:[],live:new Map(),liveAt:0,at:0,busy:false,err:false,arch:[],archAt:0},CAL={events:[],at:0,busy:false,err:false},newsMode='headlines';
+const SRC={WatcherGuru:{n:'Watcher Guru',c:'#d99a00',i:'WG'},WalterBloomberg:{n:'Walter Bloomberg',c:'#2f6fde',i:'WB'},financialjuice:{n:'FinancialJuice',c:'#e2462f',i:'FJ'},marketfeed:{n:'Market Feed',c:'#15806b',i:'MF'},unfolded:{n:'Unfolded',c:'#8a4fd8',i:'UF'},bwenews:{n:'BWEnews',c:'#c2410c',i:'BW'},cointelegraph:{n:'Cointelegraph',c:'#3d8f3d',i:'CT'},
+ warmonitors:{n:'War Monitor',c:'#b42318',i:'WM'},clashreport:{n:'Clash Report',c:'#475467',i:'CR'},rnintel:{n:'Rerum Novarum',c:'#93370d',i:'RN'},GeoPWatch:{n:'Geopolitics Watch',c:'#0e7090',i:'GW'},manniefabian:{n:'Mannie Fabian (Times of Israel)',c:'#1d4ed8',i:'TI'},AJENews_Official:{n:'Al Jazeera English',c:'#b77d00',i:'AJ'},OSINTdefender:{n:'OSINTdefender',c:'#344054',i:'OD'}};
+// war and geopolitics monitors: fast, but their posts are first reports, not confirmed news
+const WORLD_SRC=new Set(['warmonitors','clashreport','rnintel','GeoPWatch','OSINTdefender']);
 const CRYPTO_RX=/\$(BTC|ETH|SOL|XRP|DOGE|BNB|ADA|USDT|USDC|LKY)\b|bitcoin|ethereum|solana|luckycoin|crypto|stablecoin|binance|coinbase|blockchain|memecoin|tokeni[sz]/i;
 function timeAgo(t){const s=(Date.now()-new Date(t))/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';return Math.floor(s/86400)+'d ago';}
 function richText(t){return esc(t).replace(/(\$[A-Z]{2,6})\b/g,'<b class="cash">$1</b>').replace(/([+\-−]?\d[\d,]*(?:\.\d+)?%)/g,'<b>$1</b>').replace(/\n/g,'<br>');}
@@ -15,7 +18,8 @@ function calmLine(t){const L=t.replace(/[^A-Za-z]/g,''),U=t.replace(/[^A-Z]/g,''
   if(KEEPUP.has(U))return w.replace(core,U+tail);if(NAMES.has(stem))return w.replace(core,NAMES.get(stem)+tail);return w;});
  // capital letter at the start and after full stops, question marks, colons and line breaks
  return out.replace(/(^[^A-Za-z0-9$]*|[.!?:]\s+[*•]?\s*|\n[\s*•\-–—]*)([a-z])/g,(m,p,c)=>p+c.toUpperCase());}
-function splitTag(t){const m=/^\s*(BREAKING|JUST IN)\s*:?\s*/i.exec(t);return m?{tag:m[1].toUpperCase(),body:t.slice(m[0].length)}:{tag:'',body:t};}
+// leading tags ("BREAKING:", "⚡️#BREAKING", "#NEW", "NEW:") come off the text; breaking and just-in become a flag
+function splitTag(t){const m=/^[^A-Za-z0-9$"“‘'(]*(?:#?(BREAKING|JUST IN)\b|#NEW\b|NEW:)\s*:?\s*/i.exec(t);return m?{tag:(m[1]||'').toUpperCase(),body:t.slice(m[0].length)}:{tag:'',body:t};}
 const srcOf=p=>SRC[p.src]||{n:p.source||p.src,c:'#7a7396',i:(p.source||'N').replace(/^the /i,'').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()};
 function postCard(p,big,story){
  const s=srcOf(p),h=splitTag(p.text),thumb=!big&&p.img;
@@ -88,11 +92,20 @@ function buildThreads(items){
   if(common.length)c.title=`${common.join(' ').replace(/^./,x=>x.toUpperCase())} round-up: ${pl.slice(0,5).join(', ')}`;});
  threads.forEach(t=>{t.cls.sort((a,b)=>b.t1-a.t1);t.main=t.cls.slice().sort((a,b)=>b.ps.length-a.ps.length||b.t1-a.t1)[0];t.head=t.main.head;t.title=t.main.title||null;t.all=t.cls.flatMap(c=>c.ps);t.n=t.all.length;
   t.img=(t.all.find(p=>p.img&&p.kind==='headline')||t.all.find(p=>p.img)||{}).img||null;t.cat=catOf(t.head);
-  t.brk=t.all.some(p=>/^\s*\W*\s*breaking/i.test(p.text));});
+  t.brk=t.all.some(p=>/^\s*\W*\s*(#?breaking)/i.test(p.text));});
+ // major headline: a developing event many outlets are reporting at once, like a war flaring up. Either one event
+ // reported by 3 or more separate sources in the last 3 hours, or a running story with 6 or more reports from 4 or
+ // more sources in the last 90 minutes. Daily digests and round-ups never count. It goes to the top with its latest updates.
+ const now=Date.now(),sk=p=>p.src==='news'?p.source:p.src,age=p=>now-Date.parse(p.time);
+ const DIGEST=/\b(digest|morning minute|round-?up|recap|newsletter|what to watch|week ahead|live updates?|live blog|stock market today|markets? wrap|the day in)\b|^live:/i;
+ threads.forEach(t=>{const r=t.all.filter(p=>age(p)<3*3600e3),r90=r.filter(p=>age(p)<90*60e3);t.src3=new Set(r.map(sk)).size;t.rec=r.length;
+  const main3=new Set(t.main.ps.filter(p=>age(p)<3*3600e3).map(sk)).size,s90=new Set(r90.map(sk)).size;
+  t.major=!DIGEST.test(firstLine(hText(t.head)))&&r90.length>=3&&(main3>=3||(s90>=4&&r90.length>=6));});
  return threads;
 }
 /* ---------- news cards ---------- */
-const hText=p=>calm(splitTag(p.text).body).replace(/https?:\S+/g,'').trim();
+// display text: no links, and no run of flags, lightning bolts and dashes in front ("🇺🇸🇮🇷⚡- Renewed strikes…")
+const hText=p=>calm(splitTag(p.text).body).replace(/https?:\S+/g,'').replace(/^[^\p{L}\p{N}"“‘$(]+/u,'').trim();
 const firstLine=t=>{const l=t.split('\n').map(x=>x.trim()).filter(Boolean);return l[0]||'';};
 const srcName=p=>srcOf(p).n;
 function hm(t){return new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});}
@@ -103,10 +116,13 @@ function coverage(t){
 }
 function storyCard(t){
  const h=t.head,o=srcOf(h),txt=t.title||firstLine(hText(h)),ago=timeAgo(t.t1),ns=t.srcs.size;
- const devs=t.cls.length>1?t.cls.filter(c=>c!==t.main).slice(0,3).map(c=>`<li><span class="tt">${hm(c.t1)}</span>${esc(firstLine(hText(c.head)).slice(0,110))}</li>`).join(''):'';
- return `<article class="sc${t.img?' hasimg':''}">
+ // a major headline lists its newest reports (what just happened); other stories list their related developments
+ const devs=t.major?t.all.filter(p=>p!==h).sort((a,b)=>Date.parse(b.time)-Date.parse(a.time)).slice(0,3).map(p=>`<li><span class="tt">${hm(p.time)}</span><b>${esc(srcName(p))}</b> ${esc(firstLine(hText(p)).slice(0,120))}</li>`).join('')
+  :t.cls.length>1?t.cls.filter(c=>c!==t.main).slice(0,3).map(c=>`<li><span class="tt">${hm(c.t1)}</span>${esc(firstLine(hText(c.head)).slice(0,110))}</li>`).join(''):'';
+ const unv=t.all.every(p=>WORLD_SRC.has(p.src));
+ return `<article class="sc${t.img?' hasimg':''}${t.major?' major':''}">
   ${t.img?`<a class="sci" href="${esc(h.link)}" target="_blank" rel="noopener"><img src="${esc(t.img)}" alt="" onerror="this.closest('.sci').remove()"></a>`:''}
-  <div class="scb"><div class="scm">${t.brk?'<span class="brk">Breaking</span>':''}${t.cat?`<span class="cat">${esc(t.cat)}</span>`:''}<span>${ago}</span></div>
+  <div class="scb"><div class="scm">${t.major?`<span class="brk maj">Major · ${t.src3} sources</span>`:t.brk?'<span class="brk">Breaking</span>':''}${t.cat?`<span class="cat">${esc(t.cat)}</span>`:''}<span>${t.major?'updated ':''}${ago}</span>${unv?'<span class="unv">Unconfirmed</span>':''}</div>
   <a class="sch" href="${esc(h.link)}" target="_blank" rel="noopener">${richText(txt)}</a>
   ${devs?`<ul class="devs">${devs}</ul>`:''}
   <button class="scf" aria-expanded="false">${avStack(t.all)}<span>${ns>1?`${ns} sources · ${t.n} reports`:esc(o.n)}</span><span class="ch">▾</span></button>
@@ -115,7 +131,10 @@ function storyCard(t){
 /* story importance: who covers it (wire services and fast squawks count more), whether it moves markets
    (central banks, data, the assets tracked in the app, earnings), size of the move, and breaking news.
    Clickbait (insider filings, "stocks to buy", listicles) is pushed down */
-const TIER={Reuters:2.2,Bloomberg:2.2,'Financial Times':2,CNBC:1.6,MarketWatch:1.4,BBC:1.4,financialjuice:1.6,marketfeed:1.4,WatcherGuru:1.3,CoinDesk:1.3,ForexLive:1.3};
+const TIER={Reuters:2.2,Bloomberg:2.2,'Financial Times':2,CNBC:1.6,MarketWatch:1.4,BBC:1.4,financialjuice:1.6,marketfeed:1.4,WatcherGuru:1.3,CoinDesk:1.3,ForexLive:1.3,AJENews_Official:1.5,manniefabian:1.3,warmonitors:1.1,clashreport:1.1,rnintel:1.1,GeoPWatch:1,OSINTdefender:1};
+// wars and attacks move markets (oil, gold, the dollar) and matter in their own right
+const IMP_GEO=/\b(missiles?|ballistic|air ?strikes?|airstrikes?|strikes? on|struck|bomb(s|ing|ed)?|explosions?|blasts?|sirens?|air raid|invasion|invaded?|troops|ceasefire|nuclear|shelter[- ]in[- ]place|intercept(ed|ions?)|drones?|killed|casualties|assassinat\w*|declares? war|at war|resume war)\b/i;
+const IMP_GEO_WHO=/\b(iran|iranian|irgc|tehran|israel|israeli|idf|us|u\.s\.|united states|american|russia|russian|ukraine|china|taiwan|nato|hezbollah|houthis?|saudi|qatar|kuwait|uae|bahrain|iraq|gulf|hormuz|pentagon)\b/i;
 const IMP_MACRO=/\b(fed|fomc|powell|warsh|ecb|lagarde|bank of england|boe|bailey|boj|rate (cut|hike|decision)s?|interest rates?|cpi|inflation|payrolls|jobs report|unemployment rate|gdp|pce|recession|treasury yields?|bond (market|yields)|tariffs?|sanctions|opec|default|bailout)\b/i;
 const IMP_ASSET=/\b(bitcoin|btc|ether(eum)?|eth|solana|xrp|gold|silver|nvidia|nvda|tesla|tsla|apple|aapl|alphabet|google|tsmc|tsm|oracle|coreweave|broadcom|amd|microsoft|amazon|meta|s&p|s&p 500|nasdaq|dow|ftse|nikkei|oil|crude|brent|dollar|sterling|pound|euro|yen)\b/i;
 const IMP_EARN=/\b(earnings|results|revenue|guidance|profit warning|beats|misses|q[1-4] (sales|profit))\b/i;
@@ -128,6 +147,8 @@ function importance(t){
  s+=Math.min(t.n,10)*.2;
  if(IMP_SMALL.test(txt)&&!IMP_MAJOR.test(txt))s-=3;
  if(IMP_MACRO.test(txt))s+=3;if(IMP_ASSET.test(txt))s+=2;if(IMP_EARN.test(txt))s+=1.2;
+ if(IMP_GEO.test(txt))s+=IMP_GEO_WHO.test(txt)?3:1.5;
+ if(t.major)s+=2+Math.min(4,t.src3);
  const pc=(txt.match(/[-+−]?\d+(\.\d+)?%/g)||[]).map(x=>Math.abs(parseFloat(x.replace('−','-')))).filter(x=>x<90);if(pc.length)s+=Math.min(3,Math.max(...pc)/3);
  if(t.brk)s+=3;if(IMP_MINOR.test(txt))s-=5;
  return s;
@@ -149,10 +170,43 @@ function newsPool(){const cut=Date.now()-48*3600e3,seen=new Set(),out=[];
  return out;}
 async function loadNews(force){
  if(activeTab==='news')loadNewsArchive();
+ if(force)loadLive(true);
  if(NEWS.busy)return;if(!force&&NEWS.at&&Date.now()-NEWS.at<90e3){renderAllNews();return;}
  NEWS.busy=true;
- try{const j=await fetch('/.netlify/functions/news').then(r=>r.json());if(Array.isArray(j.items)){NEWS.items=j.items;NEWS.at=Date.now();NEWS.err=false;}}catch(e){NEWS.err=true;}
+ try{const j=await fetch('/.netlify/functions/news').then(r=>r.json());if(Array.isArray(j.items)){NEWS.saved=j.items;mergeNews();NEWS.at=Date.now();NEWS.err=false;}}catch(e){NEWS.err=true;}
  NEWS.busy=false;renderAllNews();
+}
+/* live layer: the newest Telegram posts (war monitors, market squawks) and BBC World, read by the server within
+   the last 20 seconds. The full feed above is built by the scheduled refresh, which can run hours late. */
+const normT=t=>String(t).toLowerCase().replace(/^\W*(breaking|just in)[:\s]*/i,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim().slice(0,70);
+function mergeNews(){
+ const cut=Date.now()-12*3600e3;NEWS.live.forEach((p,k)=>{if(Date.parse(p.time)<cut)NEWS.live.delete(k);});
+ const seen=new Set(),out=[];
+ for(const p of [...NEWS.live.values(),...NEWS.saved]){const k=p.id||p.link,k2=(p.src==='news'?p.source:p.src)+'|'+normT(p.text);if(seen.has(k)||seen.has(k2))continue;seen.add(k);seen.add(k2);out.push(p);}
+ out.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));NEWS.items=out;
+}
+async function loadLive(force){
+ if(NEWS.liveBusy||(!force&&Date.now()-NEWS.liveAt<20e3))return;NEWS.liveBusy=true;let added=0;
+ try{const j=await fetch('/.netlify/functions/news-live').then(r=>r.ok?r.json():null);
+  if(j&&Array.isArray(j.items)){j.items.forEach(p=>{if(!NEWS.live.has(p.id))added++;NEWS.live.set(p.id,p);});NEWS.liveAt=Date.now();NEWS.liveSrc=j.sources||{};}}catch(e){}
+ NEWS.liveBusy=false;
+ if(added){mergeNews();checkMajors();renderAllNews();}
+}
+/* a new major headline while the app is open: a short banner, and a dot on the News tab if it isn't showing.
+   Opening the app during a big story only adds the dot (the story is at the top of the News tab anyway). */
+let MAJSEEN=null;const MAJIDS=new Set();
+function checkMajors(){
+ const cut=Date.now()-6*3600e3,items=NEWS.items.filter(p=>Date.parse(p.time)>cut);if(items.length<4)return;
+ let maj;try{maj=buildThreads(items).filter(t=>t.major);}catch(e){return;}
+ const boot=MAJSEEN===null;if(boot)MAJSEEN=new Set(store.get('wd.majseen',[]));
+ const fresh=[];
+ maj.forEach(t=>{const ids=t.all.map(p=>p.id||p.link),key=t.all.slice().sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))[0];const k=key.id||key.link;
+  // the same story again (it grew, or merged with another): most of its reports were already in one we flagged
+  const known=MAJSEEN.has(k)||ids.filter(x=>MAJIDS.has(x)).length>=ids.length*0.4;ids.forEach(x=>MAJIDS.add(x));
+  if(!known){MAJSEEN.add(k);fresh.push(t);}});
+ if(!fresh.length)return;store.set('wd.majseen',[...MAJSEEN].slice(-60));
+ if(!(activeTab==='news'&&newsMode==='headlines')){const tab=document.querySelector('.tab[data-tab="news"]');if(tab&&!tab.querySelector('.ndot')){const d=document.createElement('i');d.className='ndot';d.dataset.maj='1';tab.appendChild(d);}}
+ if(!boot){const t=fresh.sort((a,b)=>b.src3-a.src3)[0];toast(`Major: ${firstLine(hText(t.head)).slice(0,90)} · ${t.src3} sources`);buzz();}
 }
 async function loadCal(force){
  if(CAL.busy)return;if(!force&&CAL.at&&Date.now()-CAL.at<15*60e3){renderNewsTab();if(activeTab==='health')renderHealthCal();return;}
@@ -232,7 +286,8 @@ function checkNewActuals(){
   const e=CAL.events.find(x=>evId(x)===fresh[0]),a=e&&actualsFor(e)[0];
   if(a)toast(`${e.title.replace(/\s*\(.*\)$/,'')}: ${a.val}${a.tag?' · '+a.tag:''}${fresh.length>1?` (+${fresh.length-1} more)`:''}`);}
 }
-function clearNewsDot(){if(newsMode==='calendar')document.querySelector('.tab[data-tab="news"] .ndot')?.remove();}
+// the dot clears on the view it points to: the calendar for new figures, top news for a new major headline
+function clearNewsDot(){const d=document.querySelector('.tab[data-tab="news"] .ndot');if(d&&(newsMode==='calendar'||(newsMode==='headlines'&&d.dataset.maj)))d.remove();}
 async function loadReactions(){
  const now=Date.now();
  const todo=CAL.events.filter(e=>e.key&&new Date(e.date)<now-31*60e3&&now-new Date(e.date)<10*864e5).map(e=>Math.floor(new Date(e.date)/1000)).filter((t,i,a)=>a.indexOf(t)===i&&!(REACT[t]&&REACT[t].done));
@@ -276,8 +331,9 @@ function evCard(e){
    return ncTxt||fc||prevTxt?`<div class="evx">${ncTxt}${fc}${prevTxt}</div>${ncTxt?'<div class="evsrc">Nowcast: Cleveland Fed model, updated daily</div>':''}`:e.earn?'':e.official?'<div class="evx"><span>Official date · forecasts appear in the week of release</span></div>':'';})()}${res}</div></div>`;
 }
 /* news categories: a post can belong to more than one */
-const NCATS=[['all','All'],['crypto','Crypto'],['stocks','Stocks'],['economy','Economy'],['metals','Metals'],['property','Property']];
+const NCATS=[['all','All'],['world','World'],['crypto','Crypto'],['stocks','Stocks'],['economy','Economy'],['metals','Metals'],['property','Property']];
 const NCAT_RX={crypto:CRYPTO_RX,
+ world:/\b(iran|iranian|irgc|tehran|israel|israeli|idf|gaza|hamas|hezbollah|houthis?|yemen|lebanon|syria|iraq|baghdad|ukraine|ukrainian|russia|russian|kremlin|putin|zelensky|taiwan|north korea|pentagon|hegseth|nato|missiles?|ballistic|air ?strikes?|airstrikes?|drones?|air raid|sirens?|explosions?|blasts?|troops|warplanes?|military|ceasefire|invasion|nuclear|embassy|shelter[- ]in[- ]place|intercept(ed|ions?)|assassinat\w*|casualties|geopolitic\w*)\b|(?<!(trade|price|currency|bidding|talent|culture|tariff) )\bwar\b(?! chest)/i,
  stocks:/\b(stocks?|shares|earnings|equit(y|ies)|S&P|Nasdaq|Dow|IPO|market cap|Wall Street|Apple|Tesla|Microsoft|Nvidia|Amazon|Alphabet|Google|Meta|Oracle|Broadcom|AMD|Intel|Netflix|Anthropic|OpenAI|TSMC|Palantir)\b|\$[A-Z]{1,5}\b/i,
  economy:/\b(Fed|FOMC|Powell|Warsh|interest rates?|rate (cut|hike)s?|inflation|CPI|PCE|PPI|jobs|payrolls?|unemployment|jobless|GDP|recession|Treasur(y|ies)|yields?|bond (market|yields?|sell-?off)|bonds\b|gilts?|tariffs?|ECB|Bank of England|BoE|Lagarde|Bailey|dollar|DXY|oil|OPEC|economy|economic|deficit|debt ceiling|shutdown)\b/i,
  metals:/\b(gold|silver|platinum|palladium|copper|bullion|precious metals?|XAU|XAG)\b/i,
@@ -353,7 +409,7 @@ function renderNewsTab(){
   const eb=$('earlierBtn');if(eb)eb.onclick=()=>{showEarlier=!showEarlier;buzz();renderNewsTab();};
   loadActuals();loadReactions();
  }else{
-  $('newsHint').textContent='The last 48 hours from fast news accounts (Watcher Guru, FinancialJuice and others, via their public Telegram channels) and headlines from CNBC, Reuters, Bloomberg, the FT, MarketWatch, BBC, CoinDesk, HousingWire and more. Reports on the same story are grouped into one. Top stories are ranked by importance: how many outlets cover it (wire services count most) and whether it moves markets (central banks, data releases, the assets in this app, big moves). Bold rows are major stories; minor single-source items are tucked away at the bottom. tap a story’s sources to see who reported what, and when. Updates every 2 minutes. Tap one to open it.';
+  $('newsHint').textContent='The last 48 hours from fast news accounts (Watcher Guru, FinancialJuice, Market Feed and others, via their public Telegram channels), war and geopolitics monitors (War Monitor, Clash Report, Rerum Novarum, Geopolitics Watch, Al Jazeera English, Times of Israel’s Mannie Fabian) and headlines from CNBC, Reuters, Bloomberg, the FT, MarketWatch, BBC, CoinDesk, HousingWire and more. The Telegram channels and BBC World are checked about every 30 seconds. Reports on the same story are grouped into one; when 3 or more separate sources report the same developing event within 3 hours it becomes a major headline at the top, with its newest updates. War monitors post first reports, not confirmed news: a story only they carry is marked Unconfirmed. Top stories are ranked by importance: how many outlets cover it (wire services count most) and whether it moves markets (central banks, data releases, the assets in this app, big moves). Bold rows are major stories; minor single-source items are tucked away at the bottom. Tap a story’s sources to see who reported what, and when. Tap one to open it.';
   loadNewsArchive();
   const pool=newsPool(),items=pool.filter(p=>inCat(p,newsCat)),label=NCATS.find(c=>c[0]===newsCat)?.[1]||'All';
   if(!NEWS.items.length){box.innerHTML=`<div class="empty">${NEWS.err?'News can’t load in this viewer.':'Loading news…'}</div>`;return;}
@@ -363,13 +419,16 @@ function renderNewsTab(){
   // top stories: the most important of the last day (coverage + market relevance), fading over about 8 hours
   threads.forEach(t=>t.imp=importance(t));
   const score=t=>t.imp-(now-t.t1)/3600e3*.3;
-  const top=threads.filter(t=>now-t.t1<24*3600e3&&t.imp>=6&&(t.srcs.size>=2||t.imp>=9)).sort((a,b)=>score(b)-score(a)).slice(0,8),ts=new Set(top);
+  // major headlines (developing, 3+ sources) first, then the top stories
+  const majors=threads.filter(t=>t.major).sort((a,b)=>b.src3-a.src3||b.t1-a.t1).slice(0,4),ms=new Set(majors);
+  const top=threads.filter(t=>!ms.has(t)&&now-t.t1<24*3600e3&&t.imp>=6&&(t.srcs.size>=2||t.imp>=9)).sort((a,b)=>score(b)-score(a)).slice(0,majors.length?6:8),ts=new Set([...top,...majors]);
   // the timeline keeps everything else in time order, minus minor items unless asked for
   const all=threads.filter(t=>!ts.has(t)).sort((a,b)=>Date.parse(b.head.time)-Date.parse(a.head.time)),minor=all.filter(t=>t.imp<2.2);
   const rest=newsMinor?all:all.filter(t=>t.imp>=2.2),shown=rest.slice(0,newsShown),more=rest.length-shown.length;
   const bucket=t=>{const a=now-Date.parse(t.head.time),d=new Date(t.head.time),td=new Date();return a<3600e3?'Last hour':d.toDateString()===td.toDateString()?'Earlier today':d.toDateString()===new Date(now-864e5).toDateString()?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long'});};
   loadAI();const A=AIX.d;
-  let html=newsCat==='all'&&aiOk()&&A.brief?`<div class="card aibrief"><div class="aih"><span class="aib">✨ AI brief</span><small>written ${aiAgo()} from the app’s data</small></div><p class="aihl">${esc(A.brief.headline||'')}</p><details class="aimore" data-aid="brief"${AIOPEN.has('brief')?' open':''}><summary>What’s moving and what’s next<span class="aich">▾</span></summary><ul>${(A.brief.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>${(A.brief.watch||[]).length?`<div class="aiw"><b>Coming up</b><ul>${A.brief.watch.map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div>`:''}<small class="aifoot">Summarised by Google Gemini from the prices, data and headlines in WatchDawg. It can get things wrong; the figures in the app come first.</small></details></div>`:'';
+  let html=majors.length?`<div class="day maj">Major headlines · developing</div><div class="scs">${majors.map(storyCard).join('')}</div>`:'';
+  html+=newsCat==='all'&&aiOk()&&A.brief?`<div class="card aibrief"><div class="aih"><span class="aib">✨ AI brief</span><small>written ${aiAgo()} from the app’s data</small></div><p class="aihl">${esc(A.brief.headline||'')}</p><details class="aimore" data-aid="brief"${AIOPEN.has('brief')?' open':''}><summary>What’s moving and what’s next<span class="aich">▾</span></summary><ul>${(A.brief.bullets||[]).map(b=>`<li>${esc(b)}</li>`).join('')}</ul>${(A.brief.watch||[]).length?`<div class="aiw"><b>Coming up</b><ul>${A.brief.watch.map(b=>`<li>${esc(b)}</li>`).join('')}</ul></div>`:''}<small class="aifoot">Summarised by Google Gemini from the prices, data and headlines in WatchDawg. It can get things wrong; the figures in the app come first.</small></details></div>`:'';
   html+=top.length?`<div class="day">Top stories${newsCat==='all'?'':' · '+esc(label)}</div><div class="scs">${top.map(storyCard).join('')}</div>`:'';
   let cur='';shown.forEach(t=>{const b=bucket(t);if(b!==cur){html+=(cur?'</div>':'')+`<div class="day">${b}</div><div class="nlist">`;cur=b;}html+=newsRow(t);});
   if(cur)html+='</div>';

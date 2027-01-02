@@ -9,7 +9,8 @@
 | Release checks (targeted passes) | Every 2–5 min around each publication time until the new figure appears (see below) | `scripts/watch.mjs`, `lib/releases.mjs`, `ONLY=job,job` |
 | Crypto, metals | Every 30 s in the app | CoinGecko, gold-api (browser) |
 | Stocks, yields, FX | Every 60–120 s in the app; Twelve Data during US hours through `/api/td` (one shared call per 5-min slot) | `quotes`, `td` functions |
-| News | Every 2 min (edge-cached 90 s) | `news` function |
+| News (full feed) | Built by each quick pass on GitHub and saved as `news.json`; the app reads it every 2 min. GitHub can start runs hours apart, so this can lag | `news` function → `news.json` |
+| News (live layer) | Every 30 s in the app; read live on Cloudflare, shared for 20 s, at most 8 sources fetched per call | `news-live` function (see below) |
 | Release actuals (CPI, jobs, PCE, GDP) | After a release: every 2 min for 30 min, then every 10 min for up to 6 h; only the late agency is asked | `actuals` function |
 | Rates after a decision/release | Live refetch every 2 min for 4 h, shared 2-min cache slot; BLS only if US CPI is due | `rates` function |
 
@@ -77,6 +78,14 @@ When a `Calendar:` source is flagged in Health → sources, add the next dates:
 - `netlify/functions/calendar.mjs`: `SCHEDULE` (jobs, PCE/GDP, PPI, JOLTS), `HEALTH` (housing releases)
 
 Official sources: bls.gov/schedule, bea.gov/news/schedule, federalreserve.gov FOMC calendar, BoE MPC dates, ECB meeting calendar.
+
+### Live news and major headlines
+
+`netlify/functions/news-live.mjs` runs on the Cloudflare Worker (`/api/news-live`). It reads the newest ~15 posts of the fast Telegram channels (the war and geopolitics monitors in `WORLD` in `news.mjs`, plus Market Feed, Watcher Guru, FinancialJuice and BWEnews) and BBC World headlines, so breaking news shows within a minute even when the GitHub run that builds `news.json` is late. To stay inside Cloudflare's free CPU allowance (about 10 ms a call) it only reads the end of each page and fetches at most 8 sources per call; the others come from the Worker copy's memory of its last read (under a minute old). The answer lists each source's age and any error under `sources`.
+
+The world channels (`WORLD`) are also in the full feed (2 pages each), so the week-long archive and the 48-hour list keep them. They were picked for speed and English text: War Monitor, Clash Report, Rerum Novarum, Geopolitics Watch, OSINTdefender, Al Jazeera English, and Mannie Fabian (Times of Israel's military correspondent). State outlets (Press TV, the IDF channel) and the most one-sided channels were left out. `cleanPost` removes their ads and sign-offs (War Monitor's casino line, "@GeoPWatch", Al Jazeera's "Tap the link") and skips posts with no words of their own.
+
+In the app (`js/news.js`), `loadLive` merges live posts with the saved feed. `buildThreads` marks a story **major** when it is developing fast: one event reported by 3 or more separate sources in the last 3 hours, or a running story with 6 or more reports from 4 or more sources in the last 90 minutes (daily digests and round-ups never count). Up to 4 majors show at the top of Top news with their newest reports. A story carried only by war monitors is labelled Unconfirmed. A new major while the app is open shows a banner and a dot on the News tab. War and attack stories get extra weight in `importance` (`IMP_GEO`), and there is a World category. Tests: `tests/newslive.test.mjs`, `tests/newsgroup.test.mjs` (using the real posts from the night of 1–2 Jan 2027).
 
 ## Known source quirks
 
