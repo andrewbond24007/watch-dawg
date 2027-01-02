@@ -40,8 +40,11 @@ export default async function newsLive() {
     ...LIVE_RSS.map(([s, u, cat]) => ({ key: s, run: () => get(u).then((x) => parseRss(x, s, cat).slice(0, 25).map((p) => ({ ...p, live: 1 }))) })),
   ];
   const at = (s) => MEM.get(s.key)?.at || 0;
-  // the oldest reads first (the list order breaks ties, so world channels come first after a cold start)
-  const due = srcs.filter((s) => now - at(s) >= FRESH).sort((a, b) => at(a) - at(b)).slice(0, BUDGET);
+  // the oldest reads first. Ties (a fresh copy of the Worker has no memory, and Cloudflare starts new copies
+  // often) go in an order that moves on every 25 seconds, so fresh copies don't all read the same 8 sources;
+  // the app keeps what each answer brings, so within a minute or so it has every source
+  const rot = (Math.floor(now / FRESH) * BUDGET) % srcs.length, pos = (s) => (srcs.indexOf(s) - rot + srcs.length) % srcs.length;
+  const due = srcs.filter((s) => now - at(s) >= FRESH).sort((a, b) => at(a) - at(b) || pos(a) - pos(b)).slice(0, BUDGET);
   await Promise.all(due.map((s) => s.run()
     .then((items) => MEM.set(s.key, { at: Date.now(), items }))
     .catch((e) => MEM.set(s.key, { items: MEM.get(s.key)?.items || [], at: Date.now(), err: String(e.message || e) }))));

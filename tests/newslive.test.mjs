@@ -51,13 +51,21 @@ test('live endpoint: fetches at most 8 sources a call, serves the rest from memo
     const j1 = await (await newsLive()).json();
     assert.equal(calls.length, 8);
     assert.ok(j1.items.every((p) => now - Date.parse(p.time) < 12 * 3600e3));
-    assert.equal(j1.items.filter((p) => p.cats?.includes('world')).length, 6); // the six live world channels read first
+    assert.equal(new Set(j1.items.map((p) => p.src === 'news' ? p.source : p.src)).size, 8);
     const j2 = await (await newsLive()).json();
     assert.equal(calls.length, LIVE.length + LIVE_RSS.length); // the remaining sources on the next call
     assert.ok(j2.items.some((p) => p.source === 'BBC' && p.cats[0] === 'world'));
     await newsLive(); assert.equal(calls.length, LIVE.length + LIVE_RSS.length); // nothing is read again within 25 seconds
     assert.equal(Object.keys(j2.sources).length, LIVE.length + LIVE_RSS.length);
   } finally { globalThis.fetch = real; _mem.clear(); }
+});
+test('live endpoint: fresh copies of the Worker start from different sources as time moves on', async () => {
+  const real = globalThis.fetch, RealNow = Date.now, firsts = new Set();
+  globalThis.fetch = async (u) => { firsts.add(u); return new Response(''); };
+  try {
+    for (let k = 0; k < 3; k++) { _mem.clear(); Date.now = () => 1_800_000_000_000 + k * 25e3; await newsLive(); }
+    assert.equal(firsts.size, LIVE.length + LIVE_RSS.length); // three cold starts 25 s apart reach every source
+  } finally { globalThis.fetch = real; Date.now = RealNow; _mem.clear(); }
 });
 test('live endpoint: a failing channel keeps its last posts and reports the error', async () => {
   _mem.clear();
