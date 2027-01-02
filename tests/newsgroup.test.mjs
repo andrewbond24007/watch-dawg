@@ -12,7 +12,7 @@ function load(iso) {
   const el = () => ({ addEventListener() {}, innerHTML: '', textContent: '', hidden: false, querySelectorAll: () => [] });
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   return new Function('Date', '$', 'store', 'window', 'document', 'esc',
-    `${code}; return { buildThreads, importance, inCat, storyCard, splitTag, hText, firstLine, mergeNews, NEWS };`)(D, el, { get: (k, d) => d, set() {} }, { addEventListener() {} }, { querySelector: () => null }, esc);
+    `${code}; return { buildThreads, findMajors, importance, inCat, storyCard, splitTag, hText, firstLine, mergeNews, NEWS };`)(D, el, { get: (k, d) => d, set() {} }, { addEventListener() {} }, { querySelector: () => null }, esc);
 }
 const posts = fx.items.map((p) => ({ ...p, kind: 'post', link: 'https://t.me/' + p.id, ...(WORLD.has(p.src) ? { cats: ['world'] } : {}) }));
 // ordinary market news from the same evening, so the war posts are not the whole pool
@@ -57,6 +57,13 @@ test('a story carried only by war monitors is marked unconfirmed', () => {
 test('an hour later with no new reports, nothing is major any more', () => {
   const a = load('2027-01-02T04:00:00Z');
   assert.equal(a.buildThreads([...posts, ...market]).filter((t) => t.major).length, 0);
+});
+test('majors only look at the last 3 hours: an old story sharing a name (Trump) does not take over the headline', () => {
+  const a = load(fx.now);
+  const old = ['Reuters', 'Bloomberg', 'CNBC', 'Financial Times', 'BBC', 'WatcherGuru'].map((s, i) => ({ ...h(200 + i, s, `Taiwan president says 'Taiwan is Taiwan, China is China' after Trump remark`, 20 * 60 + i * 10), ...(s === 'WatcherGuru' ? { src: s, kind: 'post' } : {}) }));
+  const maj = a.findMajors([...posts, ...market, ...old]);
+  assert.ok(maj.length >= 3);
+  assert.ok(maj.every((t) => !t.all.some((p) => /Taiwan/.test(p.text))));
 });
 test('a normal news day with a busy digest has no major headline', () => {
   const a = load(fx.now);

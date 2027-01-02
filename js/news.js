@@ -195,9 +195,10 @@ async function loadLive(force){
 /* a new major headline while the app is open: a short banner, and a dot on the News tab if it isn't showing.
    Opening the app during a big story only adds the dot (the story is at the top of the News tab anyway). */
 let MAJSEEN=null;const MAJIDS=new Set();
+function findMajors(items){const cut=Date.now()-3*3600e3,r=items.filter(p=>Date.parse(p.time)>cut);if(r.length<3)return [];
+ return buildThreads(r).filter(t=>t.major).sort((a,b)=>b.src3-a.src3||b.t1-a.t1);}
 function checkMajors(){
- const cut=Date.now()-6*3600e3,items=NEWS.items.filter(p=>Date.parse(p.time)>cut);if(items.length<4)return;
- let maj;try{maj=buildThreads(items).filter(t=>t.major);}catch(e){return;}
+ let maj;try{maj=findMajors(NEWS.items);}catch(e){return;}if(!maj.length)return;
  const boot=MAJSEEN===null;if(boot)MAJSEEN=new Set(store.get('wd.majseen',[]));
  const fresh=[];
  maj.forEach(t=>{const ids=t.all.map(p=>p.id||p.link),key=t.all.slice().sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))[0];const k=key.id||key.link;
@@ -415,13 +416,16 @@ function renderNewsTab(){
   if(!NEWS.items.length){box.innerHTML=`<div class="empty">${NEWS.err?'News can’t load in this viewer.':'Loading news…'}</div>`;return;}
   if(!items.length){box.innerHTML=`<div class="empty">No ${esc(label.toLowerCase())} news in the latest posts.</div>`;return;}
   const day=Date.now()-24*3600e3;
-  const threads=buildThreads(items),now=Date.now();
+  // major headlines come from the last 3 hours on their own (over 48 hours, common names like Trump chain unrelated
+  // stories together); their reports then leave the pool, so nothing shows twice
+  const majors=findMajors(items).slice(0,4),mids=new Set(majors.flatMap(t=>t.all.map(p=>p.id||p.link)));
+  const threads=buildThreads(items.filter(p=>!mids.has(p.id||p.link))),now=Date.now();
   // top stories: the most important of the last day (coverage + market relevance), fading over about 8 hours
-  threads.forEach(t=>t.imp=importance(t));
+  threads.forEach(t=>{t.major=false;t.imp=importance(t);});
   const score=t=>t.imp-(now-t.t1)/3600e3*.3;
   // major headlines (developing, 3+ sources) first, then the top stories
-  const majors=threads.filter(t=>t.major).sort((a,b)=>b.src3-a.src3||b.t1-a.t1).slice(0,4),ms=new Set(majors);
-  const top=threads.filter(t=>!ms.has(t)&&now-t.t1<24*3600e3&&t.imp>=6&&(t.srcs.size>=2||t.imp>=9)).sort((a,b)=>score(b)-score(a)).slice(0,majors.length?6:8),ts=new Set([...top,...majors]);
+  majors.forEach(t=>t.imp=importance(t));
+  const top=threads.filter(t=>!t.major&&now-t.t1<24*3600e3&&t.imp>=6&&(t.srcs.size>=2||t.imp>=9)).sort((a,b)=>score(b)-score(a)).slice(0,majors.length?6:8),ts=new Set([...top,...majors]);
   // the timeline keeps everything else in time order, minus minor items unless asked for
   const all=threads.filter(t=>!ts.has(t)).sort((a,b)=>Date.parse(b.head.time)-Date.parse(a.head.time)),minor=all.filter(t=>t.imp<2.2);
   const rest=newsMinor?all:all.filter(t=>t.imp>=2.2),shown=rest.slice(0,newsShown),more=rest.length-shown.length;
